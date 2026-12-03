@@ -1,0 +1,23 @@
+# segredos e dados pessoais
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite*
+extratos/
+*.xlsx
+*.xls
+*.csv
+!backend/tests/fixtures/**
+
+# python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+
+# node
+node_modules/
+dist/

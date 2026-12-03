@@ -1,0 +1,50 @@
+# bocoFinances
+
+App local para acompanhar uma carteira de ações, FIIs e renda fixa simples. Os dados ficam no seu computador.
+
+Estado atual: base do projeto. As telas e os cálculos ainda não foram implementados.
+
+## Como rodar em desenvolvimento
+
+Precisa de Python 3.12 ou mais novo e Node 24. Os comandos são para PowerShell, a partir da raiz do projeto.
+
+Back-end:
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m uvicorn app.main:app --reload
+```
+
+Front-end, em outro terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Abra o endereço que o Vite mostrar (normalmente http://localhost:5173).
+
+## Testes
+
+```powershell
+cd backend
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m ruff check .
+```
+
+```powershell
+cd frontend
+npm run lint
+npm run build
+```
+
+## Sobre o desenvolvimento
+
+IA foi usada como apoio e ferramenta de construção.
+
+## Licença
+
+MIT. Veja [LICENSE](LICENSE).
