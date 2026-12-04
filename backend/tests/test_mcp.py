@@ -34,14 +34,28 @@ def call(server, name, **arguments):
     return asyncio.run(run())
 
 
-def test_so_expoe_leitura_e_cotacao(server):
+def test_ferramentas_expostas(server):
     async def run():
         async with Client(server) as client:
             return await client.list_tools()
 
     names = {t.name for t in asyncio.run(run()).tools}
 
-    assert names == {"consultar_carteira", "listar_ativos", "registrar_cotacao", "resumo_do_dia"}
+    assert names == {
+        "consultar_carteira",
+        "listar_ativos",
+        "registrar_cotacao",
+        "resumo_do_dia",
+        "listar_lancamentos",
+        "registrar_lancamento",
+        "editar_lancamento",
+        "apagar_lancamento",
+        "listar_aportes",
+        "registrar_aporte",
+        "editar_aporte",
+        "apagar_aporte",
+        "historico",
+    }
 
 
 def test_grava_cotacao_com_fonte_e_marca_salto(server, factory):

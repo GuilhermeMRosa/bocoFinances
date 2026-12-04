@@ -5,12 +5,14 @@ import type { Owner } from '@/lib/api'
 import { useLoad } from '@/lib/hooks'
 import { DistributePage } from '@/pages/distribute'
 import { EntriesPage } from '@/pages/entries'
+import { HistoryPage } from '@/pages/history'
 import { PortfolioPage } from '@/pages/portfolio'
 
 const pages = [
   { hash: '#carteira', name: 'Carteira' },
   { hash: '#distribuir', name: 'Distribuir' },
   { hash: '#lancamentos', name: 'Lançamentos' },
+  { hash: '#historico', name: 'Histórico' },
 ]
 
 function subscribe(onChange: () => void) {
@@ -41,7 +43,7 @@ function App() {
             </a>
           ))}
         </nav>
-        {owners.data.length > 0 && current.hash !== '#distribuir' && (
+        {owners.data.length > 0 && ['#carteira', '#lancamentos'].includes(current.hash) && (
           <div role="group" aria-label="Filtrar por carteira" className="flex flex-wrap gap-1">
             {[{ id: null, name: 'Todos' }, { id: 0, name: 'Conjunta' }, ...owners.data].map((f) => (
               <Button
@@ -64,6 +66,8 @@ function App() {
           <PortfolioPage key={query} query={query} owners={owners.data} />
         ) : current.hash === '#distribuir' ? (
           <DistributePage />
+        ) : current.hash === '#historico' ? (
+          <HistoryPage />
         ) : (
           <EntriesPage
             key={query}

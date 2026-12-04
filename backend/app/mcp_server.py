@@ -1,6 +1,6 @@
-"""Servidor MCP: o Claude consulta a carteira e grava cotações.
+"""Servidor MCP: o Claude consulta a carteira, grava cotações e mantém os registros.
 
-Só leitura e gravação de cotação. Não cria, edita nem apaga lançamentos.
+Tudo o que for criado, editado ou apagado aqui fica no histórico do site.
 Rodar: python -m app.mcp_server
 """
 
@@ -13,11 +13,14 @@ from sqlalchemy import func, select
 
 from app import models, schemas
 from app.db import SessionLocal
-from app.services import portfolio
+from app.mcp_entries import register_entry_tools
+from app.mcp_tools import tool
+from app.services import entries, portfolio
+from app.services.positions import format_quantity
 from app.services.quote_store import UNUSUAL_PERCENT, save_quote
 from app.services.quotes.base import Quote
 
-PRICE = re.compile(r"^\d{1,7}([.,]\d{1,2})?$")
+PRICE = re.compile(r"^\d{1,9}([.,]\d{1,2})?$")
 STALE = dt.timedelta(days=1)
 
 
@@ -41,7 +44,9 @@ def _position(p: schemas.PositionOut) -> dict:
     return {
         "ticker": p.ticker,
         "classe": p.asset_class,
-        "quantidade": p.quantity,
+        "quantidade": p.quantity
+        if p.asset_class != "crypto"
+        else format_quantity(p.quantity, portfolio.scale_of(p.asset_class)),
         "preco_medio": reais(p.average_price_cents),
         "custo": reais(p.cost_cents),
         "cotacao": reais(p.quote_cents),
@@ -72,11 +77,14 @@ def create_server(session_factory=SessionLocal) -> MCPServer:
         instructions=(
             "Carteira de investimentos local. Valores em reais. Para atualizar preços, "
             "liste os ativos, pesquise o preço atual em uma fonte confiável e grave com "
-            "registrar_cotacao, informando a fonte. Nunca invente um preço: se não achar, diga."
+            "registrar_cotacao, informando a fonte. Nunca invente um preço: se não achar, diga. "
+            "Crie, edite ou apague lançamentos e aportes só quando o usuário pedir. Se faltar a "
+            "carteira, o valor ou a data, pergunte. Se estimar algum dado, escreva isso na "
+            "observação e avise o usuário. Antes de editar ou apagar, liste para pegar o id certo."
         ),
     )
 
-    @server.tool()
+    @tool(server)
     def consultar_carteira(carteira: str = "todas") -> dict:
         """Totais e posições. carteira: todas, conjunta ou o nome de uma pessoa."""
         with session_factory() as db:
@@ -86,13 +94,13 @@ def create_server(session_factory=SessionLocal) -> MCPServer:
                 "posicoes": [_position(p) for p in portfolio.list_positions(db, owner)],
             }
 
-    @server.tool()
+    @tool(server)
     def listar_ativos() -> list[dict]:
         """Ativos com posição aberta e a última cotação gravada de cada um."""
         with session_factory() as db:
             return [_position(p) for p in portfolio.list_positions(db, None)]
 
-    @server.tool()
+    @tool(server)
     def registrar_cotacao(ticker: str, preco: str, fonte: str) -> dict:
         """Grava o preço atual de um ativo. preco em reais, como 10.50. fonte: site consultado."""
         if not PRICE.match(preco.strip()):
@@ -103,13 +111,28 @@ def create_server(session_factory=SessionLocal) -> MCPServer:
         if not fonte.strip():
             raise ValueError("informe a fonte do preço")
         with session_factory() as db:
-            symbol = schemas.normalize_ticker(ticker)
+            symbol = ticker.strip().upper()
             asset = db.scalar(select(models.Asset).filter_by(ticker=symbol))
+            if asset is None:
+                symbol = schemas.normalize_ticker(ticker, crypto=True)
+                if match := schemas.FRACTIONAL.match(symbol):
+                    symbol = match.group(1)
+                asset = db.scalar(select(models.Asset).filter_by(ticker=symbol))
             if asset is None:
                 raise ValueError(f"{symbol} não está na carteira")
             previous = db.get(models.PriceCache, asset.id)
             before = previous.price_cents if previous else None
             saved = save_quote(db, asset.id, Quote(cents, None, f"claude: {fonte.strip()}"[:120]))
+            entries.log(
+                db,
+                entries.MCP,
+                "editar",
+                "cotação",
+                asset.id,
+                f"cotação de {symbol}: {entries.money(cents)} ({fonte.strip()})",
+                None if before is None else {"preço": entries.money(before)},
+                {"preço": entries.money(cents)},
+            )
             db.commit()
             result = {"ticker": symbol, "anterior": reais(before), "novo": reais(cents)}
             if saved.needs_review:
@@ -118,7 +141,7 @@ def create_server(session_factory=SessionLocal) -> MCPServer:
                 )
             return result
 
-    @server.tool()
+    @tool(server)
     def resumo_do_dia() -> dict:
         """Totais de hoje, cotações antigas ou ausentes e as marcadas para conferência."""
         with session_factory() as db:
@@ -134,6 +157,7 @@ def create_server(session_factory=SessionLocal) -> MCPServer:
                 "conferir": [p.ticker for p in positions if p.quote_needs_review],
             }
 
+    register_entry_tools(server, session_factory, _owner_filter)
     return server
 
 

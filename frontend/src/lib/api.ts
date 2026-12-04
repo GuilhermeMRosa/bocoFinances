@@ -1,4 +1,4 @@
-export type AssetClass = 'stock' | 'fii' | 'etf' | 'bdr'
+export type AssetClass = 'stock' | 'fii' | 'etf' | 'bdr' | 'crypto'
 export type TransactionKind = 'buy' | 'sell' | 'dividend'
 export type CashKind = 'deposit' | 'withdrawal'
 
@@ -7,6 +7,7 @@ export const classNames: Record<AssetClass, string> = {
   fii: 'Fundo imobiliário',
   etf: 'ETF',
   bdr: 'BDR',
+  crypto: 'Criptomoeda',
 }
 
 export const kindNames: Record<TransactionKind, string> = {
@@ -26,8 +27,9 @@ export interface TransactionInput {
   asset_class: AssetClass
   kind: TransactionKind
   date: string
-  quantity: number
+  quantity: number // em cripto, em unidades de 0,00000001
   price_cents: number
+  amount_cents: number | null // só cripto: valor da operação sem taxas
   fees_cents: number
   notes: string
   reference_price_cents: number | null
@@ -94,6 +96,17 @@ export interface RefreshResult {
 export interface Settings {
   price_warning_percent: number
   brapi_configured: boolean
+}
+
+export interface HistoryEntry {
+  id: number
+  at: string
+  origin: 'site' | 'mcp'
+  action: string
+  entity: string
+  summary: string
+  before: Record<string, string | null> | null
+  after: Record<string, string | null> | null
 }
 
 export interface Asset {

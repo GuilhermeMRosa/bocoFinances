@@ -29,6 +29,7 @@ import {
   formatDate,
   formatMoney,
   formatPercent,
+  formatQuantity,
   formatSigned,
   parseCents,
   resultColor,
@@ -45,6 +46,7 @@ const classColors: Record<AssetClass | 'fixed', string> = {
   stock: '#e0a93b',
   etf: '#4f6bbd',
   bdr: '#6b7280',
+  crypto: '#d9480f',
 }
 
 function Stat(props: { label: string; value: string; detail: string; color?: string }) {
@@ -179,7 +181,9 @@ function Positions(props: { positions: Position[]; total: number; onSaved: () =>
                 {classNames[p.asset_class]}
               </div>
             </TableHead>
-            <TableCell className="text-right">{p.quantity}</TableCell>
+            <TableCell className="text-right">
+              {formatQuantity(p.quantity, p.asset_class)}
+            </TableCell>
             <TableCell className="text-right">{formatMoney(p.average_price_cents)}</TableCell>
             <TableCell className="text-right">
               <QuoteForm key={p.quote_at} position={p} onSaved={onSaved} />

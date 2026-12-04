@@ -1,6 +1,6 @@
 import datetime as dt
 
-from sqlalchemy import ForeignKey, String, false, true
+from sqlalchemy import JSON, ForeignKey, String, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -30,8 +30,10 @@ class Transaction(Base):
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
     kind: Mapped[str] = mapped_column(String(10))
     date: Mapped[dt.date]
-    quantity: Mapped[int]
+    quantity: Mapped[int]  # em cripto, em unidades de 0,00000001
     price_cents: Mapped[int]
+    # valor da operação sem taxas, quando quantidade x preço não o reproduz (cripto)
+    amount_cents: Mapped[int | None]
     fees_cents: Mapped[int] = mapped_column(default=0)
     notes: Mapped[str] = mapped_column(String(200), default="")
     # cotação consultada na hora de lançar, só como conferência
@@ -79,6 +81,22 @@ class FixedIncome(Base):
     value_cents: Mapped[int]  # valor atual, informado à mão
 
     owner: Mapped[Owner | None] = relationship()
+
+
+class AuditLog(Base):
+    """O que foi criado, editado ou apagado, e por onde."""
+
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[dt.datetime]
+    origin: Mapped[str] = mapped_column(String(10))  # site ou mcp
+    action: Mapped[str] = mapped_column(String(10))
+    entity: Mapped[str] = mapped_column(String(12))
+    entity_id: Mapped[int]
+    summary: Mapped[str] = mapped_column(String(200))
+    before: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    after: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
 
 class AppSettings(Base):

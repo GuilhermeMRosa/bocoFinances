@@ -47,6 +47,10 @@ def refresh_quotes(db: Db, provider: Provider):
         if quote_store.is_fresh(db.get(models.PriceCache, position.asset_id)):
             result.recent.append(position.ticker)
             continue
+        if position.asset_class == "crypto":
+            reason = "cripto não é consultada na brapi: digite ou peça ao Claude pelo MCP"
+            result.failed.append(schemas.RefreshFailure(ticker=position.ticker, error=reason))
+            continue
         error = stopped
         if not error:
             try:

@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/table'
 import { api, kindNames, type Owner, type Transaction } from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
-import { formatDate, formatMoney } from '@/lib/money'
+import { formatDate, formatMoney, formatQuantity } from '@/lib/money'
 import { Cash } from '@/pages/cash'
 import { People } from '@/pages/people'
 import { SettingsCard } from '@/pages/settings'
@@ -95,8 +95,15 @@ export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersCha
                     <TableCell>{t.owner_name}</TableCell>
                     <TableCell>{kindNames[t.kind]}</TableCell>
                     <TableCell className="font-semibold">{t.ticker}</TableCell>
-                    <TableCell className="text-right">{t.quantity || ''}</TableCell>
-                    <TableCell className="text-right">{formatMoney(t.price_cents)}</TableCell>
+                    <TableCell className="text-right">
+                      {t.quantity ? formatQuantity(t.quantity, t.asset_class) : ''}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatMoney(t.amount_cents ?? t.price_cents)}
+                      {t.amount_cents !== null && (
+                        <div className="text-xs text-muted-foreground">total</div>
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button type="button" variant="ghost" onClick={() => edit(t)}>
                         Editar

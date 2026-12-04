@@ -17,6 +17,24 @@ export const formatSigned = (cents: number) => (cents > 0 ? '+ ' : '') + formatM
 
 export const centsToInput = (cents: number) => (cents / 100).toFixed(2).replace('.', ',')
 
+const CRYPTO_SCALE = 1e8
+const COIN = /^\d{1,7}([.,]\d{1,8})?$/
+
+/** Quantidade de cripto digitada vira um inteiro de unidades de 0,00000001. */
+export function parseCoin(text: string): number | null {
+  const value = text.trim()
+  if (!COIN.test(value)) return null
+  const [whole, decimals = ''] = value.replace(',', '.').split('.')
+  return Number(whole + decimals.padEnd(8, '0'))
+}
+
+export function formatQuantity(quantity: number, assetClass: string): string {
+  if (assetClass !== 'crypto') return String(quantity)
+  return new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 8 }).format(
+    quantity / CRYPTO_SCALE,
+  )
+}
+
 export const formatPercent = (ratio: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 2 }).format(ratio)
 

@@ -42,9 +42,12 @@ export function DistributePage() {
     setRows((current) => current.map((r) => (r.key === key ? { ...r, ...changes } : r)))
   }
 
+  // cripto é comprada em fração: entra pelo formulário de lançamento
+  const listed = assets.data.filter((a) => a.asset_class !== 'crypto')
+
   function changeTicker(key: number, ticker: string) {
     const base = ticker.trim().toUpperCase().replace(/^([A-Z]{4}\d{1,2})F$/, '$1')
-    const known = assets.data.find((a) => a.ticker === base)
+    const known = listed.find((a) => a.ticker === base)
     change(key, known ? { ticker, asset_class: known.asset_class } : { ticker })
   }
 
@@ -98,7 +101,7 @@ export function DistributePage() {
         )}
         <form onSubmit={submit} aria-labelledby="titulo-distribuir" className="flex flex-col gap-4">
           <datalist id="ativos">
-            {assets.data.map((a) => (
+            {listed.map((a) => (
               <option key={a.id} value={a.ticker} />
             ))}
           </datalist>
@@ -124,11 +127,13 @@ export function DistributePage() {
                   value={row.asset_class}
                   onChange={(e) => change(row.key, { asset_class: e.target.value as AssetClass })}
                 >
-                  {Object.entries(classNames).map(([value, name]) => (
-                    <option key={value} value={value}>
-                      {name}
-                    </option>
-                  ))}
+                  {Object.entries(classNames)
+                    .filter(([value]) => value !== 'crypto')
+                    .map(([value, name]) => (
+                      <option key={value} value={value}>
+                        {name}
+                      </option>
+                    ))}
                 </Select>
               </Field>
               <Field id={`quantity-${row.key}`} label="Quantidade">

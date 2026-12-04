@@ -30,13 +30,19 @@ npm run dev
 
 Abra o endereço que o Vite mostrar (normalmente http://localhost:5173).
 
+## Criptomoedas
+
+Escolha a classe **Criptomoeda** e informe a quantidade com até 8 casas e o valor da operação sem as taxas. A brapi não é consultada para cripto: digite a cotação ou peça ao Claude.
+
 ## Cotações
 
 A digitação manual sempre funciona. Para usar a [brapi](https://brapi.dev), copie `.env.example` para `.env`, preencha `BRAPI_TOKEN` e reinicie o back-end. O botão **Atualizar cotações** faz uma consulta por ativo e não repete a consulta por 30 minutos. Ao lançar uma compra ou venda de hoje, o app compara o preço digitado com a referência e avisa quando a diferença passa do limite, sem bloquear.
 
 ## MCP: conversar com a carteira pelo Claude
 
-O servidor MCP lê a carteira e grava cotações. Ele não cria, edita nem apaga lançamentos. Cotação com salto maior que 10% fica marcada para conferência.
+O servidor MCP lê a carteira, grava cotações e cria, edita e apaga lançamentos e aportes. Tudo o que muda fica na tela **Histórico**, com o antes e o depois, seja feito pelo site ou pelo Claude. Cotação com salto maior que 10% fica marcada para conferência.
+
+Depois de atualizar o projeto, rode `alembic upgrade head` e abra uma sessão nova do Claude para ele enxergar as ferramentas novas.
 
 Claude Code, no PowerShell, trocando o caminho pelo da sua cópia do projeto:
 

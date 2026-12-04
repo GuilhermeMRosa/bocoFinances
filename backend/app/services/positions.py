@@ -13,6 +13,9 @@ BUY = "buy"
 SELL = "sell"
 DIVIDEND = "dividend"
 
+# cripto é contada em unidades de 0,00000001, sempre como inteiro
+CRYPTO_SCALE = 10**8
+
 
 @dataclass(frozen=True)
 class Operation:
@@ -22,6 +25,15 @@ class Operation:
     price_cents: int  # preço unitário; em provento, o valor total recebido
     fees_cents: int = 0
     order: int = 0  # desempate entre lançamentos do mesmo dia
+    amount_cents: int | None = None  # valor da operação, quando informado direto
+    scale: int = 1  # quantas unidades de quantidade formam 1 do ativo
+
+    @property
+    def gross_cents(self) -> int:
+        """Valor de uma compra ou venda, sem taxas."""
+        if self.amount_cents is not None:
+            return self.amount_cents
+        return self.quantity * self.price_cents
 
 
 @dataclass
@@ -43,8 +55,9 @@ class InsufficientQuantity(ValueError):
         self.operation = operation
         self.held = held
         super().__init__(
-            f"venda de {operation.quantity} em {operation.date:%d/%m/%Y} "
-            f"maior que a posição de {held}"
+            f"venda de {format_quantity(operation.quantity, operation.scale)} "
+            f"em {operation.date:%d/%m/%Y} "
+            f"maior que a posição de {format_quantity(held, operation.scale)}"
         )
 
 
@@ -57,17 +70,23 @@ def _sort_key(op: Operation):
     return (op.date, op.kind != BUY, op.order)
 
 
+def format_quantity(quantity: int, scale: int) -> str:
+    if scale == 1:
+        return str(quantity)
+    return f"{(Decimal(quantity) / scale).normalize():f}"
+
+
 def calculate_position(operations: Iterable[Operation]) -> Position:
     position = Position()
     for op in sorted(operations, key=_sort_key):
         if op.kind == BUY:
             position.quantity += op.quantity
-            position.cost_cents += op.quantity * op.price_cents + op.fees_cents
+            position.cost_cents += op.gross_cents + op.fees_cents
         elif op.kind == SELL:
             if op.quantity > position.quantity:
                 raise InsufficientQuantity(op, position.quantity)
             removed = round_cents(Decimal(position.cost_cents) * op.quantity / position.quantity)
-            proceeds = op.quantity * op.price_cents - op.fees_cents
+            proceeds = op.gross_cents - op.fees_cents
             position.quantity -= op.quantity
             position.cost_cents -= removed
             position.realized_cents += proceeds - removed

@@ -1,5 +1,6 @@
 import datetime as dt
 import re
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -11,25 +12,31 @@ from pydantic import (
     model_validator,
 )
 
-AssetClass = Literal["stock", "fii", "etf", "bdr"]
+from app.services.positions import CRYPTO_SCALE, round_cents
+
+AssetClass = Literal["stock", "fii", "etf", "bdr", "crypto"]
+ListedClass = Literal["stock", "fii", "etf", "bdr"]
 TransactionKind = Literal["buy", "sell", "dividend"]
 CashKind = Literal["deposit", "withdrawal"]
 
 # limites generosos, só para barrar erro de digitação e estouro de inteiro
 Cents = Annotated[int, Field(strict=True, gt=0, le=10**11)]
 Fees = Annotated[int, Field(strict=True, ge=0, le=10**11)]
-Quantity = Annotated[int, Field(strict=True, ge=0, le=10**7)]
+# em cripto a quantidade vem em unidades de 0,00000001, por isso o teto maior
+Quantity = Annotated[int, Field(strict=True, ge=0, le=10**15)]
+MAX_LISTED_QUANTITY = 10**7
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 FRACTIONAL = re.compile(r"^([A-Z]{4}\d{1,2})F$")
 TICKER = re.compile(r"^[A-Z0-9]{4,12}$")
+CRYPTO_TICKER = re.compile(r"^[A-Z0-9]{2,12}$")
 
 
-def normalize_ticker(value: str) -> str:
+def normalize_ticker(value: str, crypto: bool = False) -> str:
     ticker = value.strip().upper()
-    if match := FRACTIONAL.match(ticker):
+    if not crypto and (match := FRACTIONAL.match(ticker)):
         ticker = match.group(1)
-    if not TICKER.match(ticker):
+    if not (CRYPTO_TICKER if crypto else TICKER).match(ticker):
         raise ValueError("ticker inválido")
     return ticker
 
@@ -59,23 +66,38 @@ class TransactionIn(BaseModel):
     kind: TransactionKind
     date: dt.date
     quantity: Quantity = 0
-    price_cents: Cents
+    price_cents: Fees = 0
+    amount_cents: Cents | None = None  # só cripto: valor da operação sem taxas
     fees_cents: Fees = 0
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
     reference_price_cents: Cents | None = None
     reference_at: dt.datetime | None = None
 
-    @field_validator("ticker")
-    @classmethod
-    def _ticker(cls, value: str) -> str:
-        return normalize_ticker(value)
-
     @model_validator(mode="after")
-    def _quantity(self):
+    def _consistent(self):
+        crypto = self.asset_class == "crypto"
+        self.ticker = normalize_ticker(self.ticker, crypto)
         if self.kind == "dividend":
-            self.quantity = 0
+            self.quantity, self.amount_cents = 0, None
         elif self.quantity == 0:
             raise ValueError("informe a quantidade")
+        elif crypto:
+            # quem manda é o valor pago; o preço unitário sai dele
+            if self.amount_cents is None:
+                self.amount_cents = round_cents(
+                    Decimal(self.quantity) * self.price_cents / CRYPTO_SCALE
+                )
+            if self.amount_cents <= 0:
+                raise ValueError("informe o valor da operação")
+            self.price_cents = round_cents(
+                Decimal(self.amount_cents) * CRYPTO_SCALE / self.quantity
+            )
+        else:
+            self.amount_cents = None
+            if self.quantity > MAX_LISTED_QUANTITY:
+                raise ValueError("quantidade grande demais")
+        if self.price_cents <= 0:
+            raise ValueError("informe o preço")
         return self
 
 
@@ -89,6 +111,7 @@ class TransactionOut(BaseModel):
     date: dt.date
     quantity: int
     price_cents: int
+    amount_cents: int | None
     fees_cents: int
     notes: str
     reference_price_cents: int | None
@@ -155,8 +178,8 @@ class SummaryOut(BaseModel):
 
 class BatchItem(BaseModel):
     ticker: str
-    asset_class: AssetClass
-    quantity: Annotated[int, Field(strict=True, gt=0, le=10**7)]
+    asset_class: ListedClass
+    quantity: Annotated[int, Field(strict=True, gt=0, le=MAX_LISTED_QUANTITY)]
     price_cents: Cents
     fees_cents: Fees = 0
 
@@ -222,6 +245,20 @@ class RefreshOut(BaseModel):
     updated: list[str]
     recent: list[str]
     failed: list[RefreshFailure]
+
+
+class HistoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    at: dt.datetime
+    origin: str
+    action: str
+    entity: str
+    entity_id: int
+    summary: str
+    before: dict | None
+    after: dict | None
 
 
 class SettingsIn(BaseModel):

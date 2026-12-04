@@ -1,16 +1,36 @@
 """Junta os lançamentos do banco com as regras de posição."""
 
 from collections import defaultdict
+from decimal import Decimal
 
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.services.positions import Operation, Position, calculate_position
+from app.services.positions import (
+    CRYPTO_SCALE,
+    Operation,
+    Position,
+    calculate_position,
+    round_cents,
+)
+
+
+def scale_of(asset_class: str) -> int:
+    return CRYPTO_SCALE if asset_class == "crypto" else 1
 
 
 def _operation(t: models.Transaction) -> Operation:
-    return Operation(t.kind, t.date, t.quantity, t.price_cents, t.fees_cents, order=t.id)
+    return Operation(
+        t.kind,
+        t.date,
+        t.quantity,
+        t.price_cents,
+        t.fees_cents,
+        order=t.id,
+        amount_cents=t.amount_cents,
+        scale=scale_of(t.asset.asset_class),
+    )
 
 
 JOINT = 0  # filtro "carteira conjunta"; ids de donos começam em 1
@@ -65,14 +85,19 @@ def _open_positions(db: Session, totals: dict[int, Position]) -> list[schemas.Po
             continue
         asset = db.get_one(models.Asset, asset_id)
         quote = db.get(models.PriceCache, asset_id)
-        value = position.quantity * quote.price_cents if quote else None
+        scale = scale_of(asset.asset_class)
+        value = (
+            round_cents(Decimal(position.quantity) * quote.price_cents / scale) if quote else None
+        )
         result.append(
             schemas.PositionOut(
                 asset_id=asset_id,
                 ticker=asset.ticker,
                 asset_class=asset.asset_class,
                 quantity=position.quantity,
-                average_price_cents=position.average_price_cents,
+                average_price_cents=round_cents(
+                    Decimal(position.cost_cents) * scale / position.quantity
+                ),
                 cost_cents=position.cost_cents,
                 quote_cents=quote.price_cents if quote else None,
                 quote_at=quote.fetched_at if quote else None,
@@ -117,9 +142,9 @@ def summarize(db: Session, owner_id: int | None) -> schemas.SummaryOut:
     cash = sum(contributed.values()) - fixed_invested
     for t in db.scalars(transactions):
         if t.kind == "buy":
-            cash -= t.quantity * t.price_cents + t.fees_cents
+            cash -= _operation(t).gross_cents + t.fees_cents
         elif t.kind == "sell":
-            cash += t.quantity * t.price_cents - t.fees_cents
+            cash += _operation(t).gross_cents - t.fees_cents
         else:
             cash += t.price_cents - t.fees_cents
 

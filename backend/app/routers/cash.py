@@ -2,7 +2,8 @@ from fastapi import APIRouter, Response
 from sqlalchemy import select
 
 from app import models, schemas
-from app.routers.deps import Db, require
+from app.routers.deps import Db
+from app.services import entries
 from app.services.portfolio import scoped_cash
 
 router = APIRouter(prefix="/api/cash-movements", tags=["aportes"])
@@ -32,15 +33,10 @@ def list_movements(db: Db, owner: int | None = None):
 
 @router.post("", response_model=schemas.CashMovementOut, status_code=201)
 def create_movement(data: schemas.CashMovementIn, db: Db):
-    require(db, models.Owner, data.owner_id, "dono")
-    movement = models.CashMovement(**data.model_dump())
-    db.add(movement)
-    db.commit()
-    return _out(movement)
+    return _out(entries.create_movement(db, data, entries.SITE))
 
 
 @router.delete("/{movement_id}", status_code=204)
 def delete_movement(movement_id: int, db: Db):
-    db.delete(require(db, models.CashMovement, movement_id, "aporte"))
-    db.commit()
+    entries.delete_movement(db, movement_id, entries.SITE)
     return Response(status_code=204)

@@ -14,7 +14,7 @@ import {
   type TransactionKind,
 } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
-import { centsToInput, today } from '@/lib/money'
+import { centsToInput, formatQuantity, parseCoin, today } from '@/lib/money'
 import { PriceCheck, useReference } from '@/pages/price-check'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
@@ -28,12 +28,18 @@ export function TransactionForm(props: {
   const [kind, setKind] = useState<TransactionKind>(editing?.kind ?? 'buy')
   const { error, busy, run } = useSubmit()
   const dividend = kind === 'dividend'
+  const [assetClass, setAssetClass] = useState<AssetClass>(editing?.asset_class ?? 'stock')
+  const crypto = assetClass === 'crypto'
+  // em cripto digita-se o valor da operação, e não o preço de uma unidade inteira
+  const byAmount = crypto && !dividend
   const [ticker, setTicker] = useState(editing?.ticker ?? '')
   const [date, setDate] = useState(editing?.date ?? today())
-  const [price, setPrice] = useState(editing ? centsToInput(editing.price_cents) : '')
+  const [price, setPrice] = useState(
+    editing ? centsToInput(editing.amount_cents ?? editing.price_cents) : '',
+  )
   const { reference, failure, lookup } = useReference()
   // a referência é o preço de agora: só serve para operação de hoje
-  const comparable = !dividend && date === today()
+  const comparable = !dividend && !crypto && date === today()
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -42,14 +48,27 @@ export function TransactionForm(props: {
       const symbol = ticker.trim().toUpperCase()
       const checked = comparable && reference?.ticker === symbol ? reference : null
       const unchanged = editing?.ticker === symbol && editing.date === date
+      let quantity = 0
+      if (!dividend) {
+        const text = String(data.get('quantity'))
+        const parsed = crypto ? parseCoin(text) : Number(text)
+        if (!parsed) throw new Error('Quantidade: use até 8 casas, como 0,00012345')
+        quantity = parsed
+      }
+      const money = readMoney(
+        data,
+        'price',
+        dividend ? 'Valor recebido' : byAmount ? 'Valor' : 'Preço',
+      )
       const body: TransactionInput = {
         owner_id: data.get('owner_id') ? Number(data.get('owner_id')) : null,
         ticker: String(data.get('ticker')),
-        asset_class: data.get('asset_class') as AssetClass,
+        asset_class: assetClass,
         kind,
         date: String(data.get('date')),
-        quantity: dividend ? 0 : Number(data.get('quantity')),
-        price_cents: readMoney(data, 'price', dividend ? 'Valor recebido' : 'Preço'),
+        quantity,
+        price_cents: byAmount ? 0 : money,
+        amount_cents: byAmount ? money : null,
         fees_cents: data.get('fees') ? readMoney(data, 'fees', 'Taxas') : 0,
         notes: String(data.get('notes')),
         reference_price_cents:
@@ -99,8 +118,8 @@ export function TransactionForm(props: {
           onChange={(event) => setTicker(event.target.value)}
           onBlur={() => comparable && lookup(ticker)}
           required
-          pattern="\s*[A-Za-z0-9]{4,12}\s*"
-          title="Código do ativo, como ABCD3"
+          pattern={crypto ? '\\s*[A-Za-z0-9]{2,12}\\s*' : '\\s*[A-Za-z0-9]{4,12}\\s*'}
+          title={crypto ? 'Sigla da moeda, como BTC' : 'Código do ativo, como ABCD3'}
           autoCapitalize="characters"
           autoComplete="off"
           spellCheck={false}
@@ -108,7 +127,12 @@ export function TransactionForm(props: {
         />
       </Field>
       <Field id="asset-class" label="Classe">
-        <Select id="asset-class" name="asset_class" defaultValue={editing?.asset_class ?? 'stock'}>
+        <Select
+          id="asset-class"
+          name="asset_class"
+          value={assetClass}
+          onChange={(event) => setAssetClass(event.target.value as AssetClass)}
+        >
           {Object.entries(classNames).map(([value, name]) => (
             <option key={value} value={value}>
               {name}
@@ -130,18 +154,34 @@ export function TransactionForm(props: {
       {!dividend && (
         <Field id="quantity" label="Quantidade">
           <Input
+            key={crypto ? 'coin' : 'units'}
             id="quantity"
             name="quantity"
-            type="number"
-            min={1}
-            step={1}
-            defaultValue={editing?.quantity || undefined}
+            type={crypto ? 'text' : 'number'}
+            inputMode={crypto ? 'decimal' : 'numeric'}
+            min={crypto ? undefined : 1}
+            step={crypto ? undefined : 1}
+            placeholder={crypto ? '0,00012345' : undefined}
+            defaultValue={
+              editing?.quantity && (editing.asset_class === 'crypto') === crypto
+                ? formatQuantity(editing.quantity, assetClass).replaceAll('.', '')
+                : undefined
+            }
             required
             className="bg-card"
           />
         </Field>
       )}
-      <Field id="price" label={dividend ? 'Valor total recebido (R$)' : 'Preço por unidade (R$)'}>
+      <Field
+        id="price"
+        label={
+          dividend
+            ? 'Valor total recebido (R$)'
+            : byAmount
+              ? 'Valor da operação, sem taxas (R$)'
+              : 'Preço por unidade (R$)'
+        }
+      >
         <Input
           id="price"
           name="price"
