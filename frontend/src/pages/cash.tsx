@@ -6,13 +6,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type CashMovement, type Owner, type Shares } from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
+import { useJointWallet } from '@/lib/joint'
 import { centsToInput, formatDate, formatMoney, today } from '@/lib/money'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
 function PoolValue({ current }: { current: number }) {
+  const wallet = useJointWallet()
   return (
     <div className="flex flex-col gap-1 sm:col-span-3">
-      <Field id="pool-value" label="Quanto a carteira conjunta valia antes (R$)">
+      <Field id="pool-value" label={`Quanto ${wallet.name} valia antes (R$)`}>
         <Input
           key={current}
           id="pool-value"
@@ -32,6 +34,7 @@ function PoolValue({ current }: { current: number }) {
 }
 
 export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
+  const wallet = useJointWallet()
   const movements = useLoad<CashMovement[]>(`/cash-movements${query}`, [])
   const shares = useLoad<Shares | null>('/shares', null)
   const [shared, setShared] = useState(true)
@@ -116,7 +119,7 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
               onChange={(event) => setShared(event.target.checked)}
               className="accent-primary"
             />
-            Vai para a carteira conjunta
+            Vai para a carteira conjunta ({wallet.name})
           </label>
           {shared && shares.data?.method === 'quotas' && (
             <PoolValue current={shares.data.total_cents} />
@@ -132,7 +135,7 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
               <span>
                 {formatDate(m.date)} · {m.owner_name} ·{' '}
                 {m.kind === 'deposit' ? 'Aporte' : 'Retirada'} de {formatMoney(m.amount_cents)} ·{' '}
-                {m.shared ? 'conjunto' : 'individual'}
+                {m.shared ? wallet.name : 'individual'}
               </span>
               <Button type="button" variant="ghost" onClick={() => remove(m)}>
                 Excluir

@@ -5,7 +5,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from sqlalchemy import Select, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app import models, schemas
 from app.services.positions import (
@@ -36,7 +36,33 @@ def _operation(t: models.Transaction) -> Operation:
 
 
 JOINT = 0  # filtro "carteira conjunta"; ids de donos começam em 1
-JOINT_NAME = "Conjunta"
+JOINT_NAME = "Conjunta"  # nome padrão, o usuário pode trocar
+RESERVED_NAMES = ("conjunta", "todos", "todas")
+
+
+def joint_name(db: Session) -> str:
+    with db.no_autoflush:
+        row = db.get(models.AppSettings, 1)
+    return row.joint_name if row else JOINT_NAME
+
+
+def owner_label(item: models.Transaction | models.FixedIncome) -> str:
+    return item.owner.name if item.owner else joint_name(object_session(item))
+
+
+def rename_joint(db: Session, name: str) -> str:
+    """Levanta ValueError se o nome confundir com uma pessoa ou um filtro."""
+    folded = name.casefold()
+    taken = [o.casefold() for o in db.scalars(select(models.Owner.name))]
+    if folded in taken or (folded in RESERVED_NAMES and folded != JOINT_NAME.casefold()):
+        raise ValueError("esse nome já é usado por uma pessoa ou por um filtro")
+    row = db.get(models.AppSettings, 1)
+    if row is None:
+        row = models.AppSettings(id=1)
+        db.add(row)
+    row.joint_name = name
+    db.commit()
+    return name
 
 
 def scoped(query: Select, model, owner: int | None) -> Select:

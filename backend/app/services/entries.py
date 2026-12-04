@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.services.portfolio import JOINT_NAME, check_history, scale_of
+from app.services.portfolio import check_history, owner_label, scale_of
 from app.services.positions import InsufficientQuantity, format_quantity
 
 SITE = "site"
@@ -67,7 +67,7 @@ def transaction_data(t: models.Transaction) -> dict:
     gross = t.amount_cents if t.amount_cents is not None else t.quantity * t.price_cents
     dividend = t.kind == "dividend"
     return {
-        "carteira": t.owner.name if t.owner else JOINT_NAME,
+        "carteira": owner_label(t),
         "ativo": t.asset.ticker,
         "tipo": KINDS[t.kind],
         "data": t.date.isoformat(),

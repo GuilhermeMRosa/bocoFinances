@@ -32,11 +32,12 @@ def _owner_filter(db, carteira: str) -> int | None:
     name = carteira.strip().lower()
     if name in ("", "todas"):
         return None
-    if name == "conjunta":
+    joint = portfolio.joint_name(db)
+    if name in ("conjunta", joint.lower()):
         return portfolio.JOINT
     owner = db.scalar(select(models.Owner).where(func.lower(models.Owner.name) == name))
     if owner is None:
-        raise ValueError("carteira não encontrada: use todas, conjunta ou o nome da pessoa")
+        raise ValueError(f"carteira não encontrada: use todas, conjunta ({joint}) ou uma pessoa")
     return owner.id
 
 
@@ -86,7 +87,7 @@ def create_server(session_factory=SessionLocal) -> MCPServer:
 
     @tool(server)
     def consultar_carteira(carteira: str = "todas") -> dict:
-        """Totais e posições. carteira: todas, conjunta ou o nome de uma pessoa."""
+        """Totais e posições. carteira: todas, conjunta (ou o nome dado a ela) ou uma pessoa."""
         with session_factory() as db:
             owner = _owner_filter(db, carteira)
             return {

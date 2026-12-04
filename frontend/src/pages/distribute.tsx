@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type Asset, type AssetClass, classNames, type Summary } from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
+import { useJointWallet } from '@/lib/joint'
 import { formatMoney, formatPercent, parseCents, today } from '@/lib/money'
 
 interface Row {
@@ -27,6 +28,7 @@ const emptyRow = (key: number): Row => ({
 const rowTotal = (row: Row) => (Number(row.quantity) || 0) * (parseCents(row.price) ?? 0)
 
 export function DistributePage() {
+  const wallet = useJointWallet()
   const summary = useLoad<Summary | null>('/summary?owner=0', null)
   const assets = useLoad<Asset[]>('/assets', [])
   const [rows, setRows] = useState([emptyRow(0)])
@@ -67,7 +69,7 @@ export function DistributePage() {
       })
       await api('/transactions/batch', 'POST', { date, items })
       setRows([emptyRow(0)])
-      setSaved(`${items.length} compra(s) registrada(s) na carteira conjunta.`)
+      setSaved(`${items.length} compra(s) registrada(s) em ${wallet.name}.`)
       summary.reload()
       assets.reload()
     })
@@ -76,7 +78,7 @@ export function DistributePage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle id="titulo-distribuir">Distribuir o saldo da carteira conjunta</CardTitle>
+        <CardTitle id="titulo-distribuir">Distribuir o saldo de {wallet.name}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <ErrorMessage>{summary.error}</ErrorMessage>

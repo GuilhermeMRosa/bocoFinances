@@ -109,6 +109,9 @@ class AppSettings(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     price_warning_percent: Mapped[int] = mapped_column(default=3)
+    joint_name: Mapped[str] = mapped_column(
+        String(30), default="Conjunta", server_default="Conjunta"
+    )
     split_method: Mapped[str] = mapped_column(
         String(12), default="proportion", server_default="proportion"
     )

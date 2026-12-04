@@ -4,7 +4,7 @@ from sqlalchemy import select
 from app import models, schemas
 from app.routers.deps import Db
 from app.services import entries
-from app.services.portfolio import JOINT_NAME, scoped
+from app.services.portfolio import owner_label, scoped
 from app.services.settlement import settlement_of
 
 router = APIRouter(prefix="/api/transactions", tags=["lançamentos"])
@@ -18,7 +18,7 @@ def _out(t: models.Transaction) -> schemas.TransactionOut:
         settlement_estimated=estimated,
         id=t.id,
         owner_id=t.owner_id,
-        owner_name=t.owner.name if t.owner else JOINT_NAME,
+        owner_name=owner_label(t),
         ticker=t.asset.ticker,
         asset_class=t.asset.asset_class,
         kind=t.kind,

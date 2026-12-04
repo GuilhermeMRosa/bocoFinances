@@ -3,7 +3,7 @@ from sqlalchemy import select
 
 from app import models, schemas
 from app.routers.deps import Db, require
-from app.services.portfolio import JOINT_NAME, scoped
+from app.services.portfolio import owner_label, scoped
 
 router = APIRouter(prefix="/api/fixed-income", tags=["renda fixa"])
 
@@ -12,7 +12,7 @@ def _out(f: models.FixedIncome) -> schemas.FixedIncomeOut:
     return schemas.FixedIncomeOut(
         id=f.id,
         owner_id=f.owner_id,
-        owner_name=f.owner.name if f.owner else JOINT_NAME,
+        owner_name=owner_label(f),
         name=f.name,
         date=f.date,
         invested_cents=f.invested_cents,

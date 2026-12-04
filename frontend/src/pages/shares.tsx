@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from 'lucide-react'
+import { Pencil, SlidersHorizontal } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { useState } from 'react'
 import { ErrorMessage, Field } from '@/components/field'
@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type Owner, type Shares, type SplitMethod } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
+import { useJointWallet } from '@/lib/joint'
 import {
   centsToInput,
   formatMoney,
@@ -84,6 +85,67 @@ function PercentForm({
   )
 }
 
+function WalletTitle() {
+  const wallet = useJointWallet()
+  const [editing, setEditing] = useState(false)
+  const { error, busy, run, clear } = useSubmit()
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = new FormData(event.currentTarget).get('name')
+    run(async () => {
+      await api('/joint-wallet', 'PUT', { name })
+      wallet.reload()
+      setEditing(false)
+    })
+  }
+
+  if (!editing) {
+    return (
+      <div className="flex items-center gap-1">
+        <CardTitle>{wallet.name}: parte de cada um</CardTitle>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Renomear a carteira conjunta"
+          title="Renomear"
+          onClick={() => {
+            clear()
+            setEditing(true)
+          }}
+        >
+          <Pencil aria-hidden="true" />
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-1">
+      <div className="flex gap-1">
+        <Input
+          autoFocus
+          name="name"
+          aria-label="Nome da carteira conjunta"
+          defaultValue={wallet.name}
+          required
+          maxLength={30}
+          className="w-44 bg-card"
+          onKeyDown={(event) => event.key === 'Escape' && setEditing(false)}
+        />
+        <Button type="submit" disabled={busy}>
+          Salvar nome
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+          Cancelar
+        </Button>
+      </div>
+      <ErrorMessage>{error}</ErrorMessage>
+    </form>
+  )
+}
+
 const personColors = ['#0f766e', '#f47230', '#257de0', '#ee7fac', '#f2a600']
 
 export function SharesCard({
@@ -119,7 +181,7 @@ export function SharesCard({
     <Card>
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <CardTitle>Carteira conjunta: parte de cada um</CardTitle>
+          <WalletTitle />
           <p className="text-sm text-muted-foreground">
             Total {formatMoney(shares.total_cents)}: {formatMoney(shares.invested_cents)} investidos
             e {formatMoney(shares.cash_cents)} em saldo.

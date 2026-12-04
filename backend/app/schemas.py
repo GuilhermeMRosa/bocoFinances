@@ -231,6 +231,10 @@ class PersonShare(BaseModel):
     custom: Slice
 
 
+class JointWallet(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
+
+
 SplitMethod = Literal["proportion", "quotas", "custom"]
 BasisPoints = Annotated[int, Field(strict=True, ge=0, le=10000)]
 

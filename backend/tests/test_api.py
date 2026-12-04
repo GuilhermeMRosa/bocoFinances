@@ -149,6 +149,29 @@ def test_divisao_nao_perde_centavo_e_avisa_estimativa(client):
         assert sum(p[method]["value_cents"] for p in result["people"]) == result["total_cents"]
 
 
+def rename(client, name):
+    return client.put("/api/joint-wallet", json={"name": name})
+
+
+def test_carteira_conjunta_pode_ganhar_nome(client):
+    assert client.get("/api/joint-wallet").json() == {"name": "Conjunta"}
+    launch(client, None)
+
+    assert rename(client, "  Besties ").json() == {"name": "Besties"}
+    assert client.get("/api/transactions").json()[0]["owner_name"] == "Besties"
+    assert rename(client, "Conjunta").status_code == 200
+
+
+def test_nome_de_carteira_nao_confunde_com_pessoa_ou_filtro(client):
+    owner(client)
+
+    assert rename(client, "ana").status_code == 422
+    assert rename(client, "Todos").status_code == 422
+    assert rename(client, "   ").status_code == 422
+    rename(client, "Besties")
+    assert client.post("/api/owners", json={"name": "besties"}).status_code == 409
+
+
 def divide(client, method, *percents):
     body = {"method": method}
     if percents:

@@ -51,7 +51,7 @@ def _similar(m: Movement, t: models.Transaction) -> bool:
 
 
 def _difference(m: Movement, t: models.Transaction) -> str:
-    owner = t.owner.name if t.owner else portfolio.JOINT_NAME
+    owner = portfolio.owner_label(t)
     text = f"parece com {KINDS[t.kind]} de {t.date:%d/%m/%Y} já no app ({owner})"
     if t.price_cents != m.price_cents:
         text += f", preço no app {money(t.price_cents)} e na B3 {money(m.price_cents)}"

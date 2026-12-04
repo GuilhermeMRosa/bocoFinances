@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.services.entries import movement_data, transaction_data
-from app.services.portfolio import JOINT_NAME
+from app.services.portfolio import owner_label
 
 
 def _safe(value) -> str:
@@ -65,7 +65,7 @@ def build_zip(db: Session) -> bytes:
             [
                 {
                     "data": f.date.isoformat(),
-                    "carteira": f.owner.name if f.owner else JOINT_NAME,
+                    "carteira": owner_label(f),
                     "nome": f.name,
                     "aplicado": _money(f.invested_cents),
                     "valor atual": _money(f.value_cents),
