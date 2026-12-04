@@ -6,15 +6,18 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type CashMovement, type Owner, type Shares } from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
-import { useJointWallet } from '@/lib/joint'
+import { useWallets } from '@/lib/wallets'
 import { centsToInput, formatDate, formatMoney, today } from '@/lib/money'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
-function PoolValue({ current }: { current: number }) {
-  const wallet = useJointWallet()
+function PoolValue({ walletId }: { walletId: number }) {
+  const wallets = useWallets()
+  const shares = useLoad<Shares | null>(`/shares?wallet=${walletId}`, null)
+  if (shares.data?.method !== 'quotas') return null
+  const current = shares.data.total_cents
   return (
-    <div className="flex flex-col gap-1 sm:col-span-3">
-      <Field id="pool-value" label={`Quanto ${wallet.name} valia antes (R$)`}>
+    <div className="flex flex-col gap-1 sm:col-span-2">
+      <Field id="pool-value" label={`Quanto ${wallets.nameOf(walletId)} valia antes (R$)`}>
         <Input
           key={current}
           id="pool-value"
@@ -34,16 +37,14 @@ function PoolValue({ current }: { current: number }) {
 }
 
 export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
-  const wallet = useJointWallet()
+  const wallets = useWallets()
   const movements = useLoad<CashMovement[]>(`/cash-movements${query}`, [])
-  const shares = useLoad<Shares | null>('/shares', null)
-  const [shared, setShared] = useState(true)
+  // id da carteira conjunta que recebe; vazio é aporte individual
+  const [destination, setDestination] = useState('0')
+  const shared = destination !== ''
   const { error, busy, run } = useSubmit()
 
-  function reload() {
-    movements.reload()
-    shares.reload()
-  }
+  const reload = movements.reload
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -56,13 +57,14 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
         kind: data.get('kind'),
         amount_cents: readMoney(data, 'amount', 'Valor'),
         shared,
+        wallet_id: Number(destination),
         pool_value_cents:
           shared && data.get('pool_value')
             ? readMoney(data, 'pool_value', 'Valor da carteira')
             : null,
       })
       form.reset()
-      setShared(true)
+      setDestination('0')
       reload()
     })
   }
@@ -112,17 +114,27 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
               className="bg-card"
             />
           </Field>
-          <label className="flex min-h-8 items-center gap-2 text-sm sm:col-span-4">
-            <input
-              type="checkbox"
-              checked={shared}
-              onChange={(event) => setShared(event.target.checked)}
-              className="accent-primary"
+          <div className="sm:col-span-2">
+            <Field id="cash-destination" label="Vai para">
+              <Select
+                id="cash-destination"
+                value={destination}
+                onChange={(event) => setDestination(event.target.value)}
+              >
+                {wallets.list.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+                <option value="">Só da pessoa (individual)</option>
+              </Select>
+            </Field>
+          </div>
+          {shared && (
+            <PoolValue
+              key={`${destination}-${movements.data.length}`}
+              walletId={Number(destination)}
             />
-            Vai para a carteira conjunta ({wallet.name})
-          </label>
-          {shared && shares.data?.method === 'quotas' && (
-            <PoolValue current={shares.data.total_cents} />
           )}
           <Button type="submit" disabled={busy}>
             Registrar
@@ -135,7 +147,7 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
               <span>
                 {formatDate(m.date)} · {m.owner_name} ·{' '}
                 {m.kind === 'deposit' ? 'Aporte' : 'Retirada'} de {formatMoney(m.amount_cents)} ·{' '}
-                {m.shared ? wallet.name : 'individual'}
+                {m.shared ? wallets.nameOf(m.wallet_id) : 'individual'}
               </span>
               <Button type="button" variant="ghost" onClick={() => remove(m)}>
                 Excluir

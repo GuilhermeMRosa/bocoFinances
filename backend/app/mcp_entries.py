@@ -71,11 +71,20 @@ def build[T](model: type[T], **values) -> T:
 
 
 def register_entry_tools(server, session_factory, owner_filter) -> None:
-    def owner_to_write(db, carteira: str) -> int | None:
+    def owner_to_write(db, carteira: str) -> tuple[int | None, int]:
+        """Devolve (pessoa, carteira conjunta) onde gravar."""
         if carteira.strip().lower() in ("", "todas"):
-            raise ValueError("diga a carteira: conjunta ou o nome da pessoa")
+            raise ValueError("diga a carteira: o nome de uma conjunta ou de uma pessoa")
         found = owner_filter(db, carteira)
-        return None if found == portfolio.JOINT else found
+        return (None, -found) if found <= portfolio.JOINT else (found, 0)
+
+    def shared_wallet(db, carteira: str) -> int:
+        if not carteira.strip():
+            return 0
+        owner_id, wallet_id = owner_to_write(db, carteira)
+        if owner_id is not None:
+            raise ValueError(f"{carteira} é uma pessoa, não uma carteira conjunta")
+        return wallet_id
 
     def person(db, name: str) -> int:
         owner = db.scalar(
@@ -129,9 +138,11 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
         crypto = classe == "cripto"
         dividend = tipo == "provento"
         with session_factory() as db:
+            owner_id, wallet_id = owner_to_write(db, carteira)
             item = build(
                 schemas.TransactionIn,
-                owner_id=owner_to_write(db, carteira),
+                owner_id=owner_id,
+                wallet_id=wallet_id,
                 ticker=ticker,
                 asset_class=CLASSES[classe],
                 kind=KINDS[tipo],
@@ -153,6 +164,7 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
                     models.Transaction.owner_id.is_(None)
                     if item.owner_id is None
                     else models.Transaction.owner_id == item.owner_id,
+                    models.Transaction.wallet_id == item.wallet_id,
                     models.Transaction.kind == item.kind,
                     models.Transaction.date == item.date,
                     models.Transaction.quantity == item.quantity,
@@ -203,9 +215,13 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
                     amount = cents(valor, "valor")
                 else:
                     raise ValueError("fora de cripto e provento, edite o preco e não o valor")
+            owner_id, wallet_id = (
+                (t.owner_id, t.wallet_id) if carteira is None else owner_to_write(db, carteira)
+            )
             item = build(
                 schemas.TransactionIn,
-                owner_id=t.owner_id if carteira is None else owner_to_write(db, carteira),
+                owner_id=owner_id,
+                wallet_id=wallet_id,
                 ticker=ticker or t.asset.ticker,
                 asset_class=asset_class,
                 kind=kind,
@@ -246,8 +262,11 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
         conjunto: bool = True,
         valor_carteira: str = "",
         permitir_duplicado: bool = False,
+        carteira: str = "",
     ) -> dict:
-        """Cria um aporte ou retirada. conjunto: vai para a carteira conjunta.
+        """Cria um aporte ou retirada. conjunto: vai para uma carteira conjunta.
+
+        carteira: nome da conjunta; vazio é a primeira. Havendo mais de uma, confirme qual.
 
         valor_carteira: quanto a carteira conjunta valia antes, usado só no método de cotas.
         """
@@ -259,6 +278,7 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
                 kind=CASH_KINDS[tipo],
                 amount_cents=cents(valor, "valor"),
                 shared=conjunto,
+                wallet_id=shared_wallet(db, carteira) if conjunto else 0,
                 pool_value_cents=cents(valor_carteira, "valor_carteira")
                 if conjunto and valor_carteira
                 else None,
@@ -269,6 +289,7 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
                 kind=item.kind,
                 amount_cents=item.amount_cents,
                 shared=item.shared,
+                wallet_id=item.wallet_id,
             )
             if not permitir_duplicado and (found := db.scalar(same.limit(1))):
                 raise ValueError(
@@ -287,6 +308,7 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
         tipo: TipoAporte | None = None,
         conjunto: bool | None = None,
         valor_carteira: str | None = None,
+        carteira: str | None = None,
     ) -> dict:
         """Edita um aporte ou retirada. Informe só o que muda."""
         with session_factory() as db:
@@ -302,6 +324,7 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
                 kind=CASH_KINDS[tipo] if tipo else m.kind,
                 amount_cents=cents(valor, "valor") if valor else m.amount_cents,
                 shared=shared,
+                wallet_id=m.wallet_id if carteira is None else shared_wallet(db, carteira),
                 pool_value_cents=pool if shared else None,
             )
             m = entries.update_movement(db, id, item, entries.MCP)

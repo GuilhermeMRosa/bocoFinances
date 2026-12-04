@@ -7,11 +7,12 @@ import datetime as dt
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app import models, schemas
 from app.services.portfolio import check_history, owner_label, scale_of
 from app.services.positions import InsufficientQuantity, format_quantity
+from app.services.wallets import name_of, require_wallet
 
 SITE = "site"
 MCP = "mcp"
@@ -87,7 +88,7 @@ def movement_data(m: models.CashMovement) -> dict:
         "tipo": CASH_KINDS[m.kind],
         "data": m.date.isoformat(),
         "valor": money(m.amount_cents),
-        "carteira conjunta": "sim" if m.shared else "não",
+        "carteira conjunta": name_of(object_session(m), m.wallet_id) if m.shared else "não",
         "valor da carteira antes": None if pool is None else money(pool),
     }
 
@@ -122,24 +123,36 @@ def _asset(db: Session, data: schemas.TransactionIn, editing_id: int | None) -> 
     return asset
 
 
+def _wallet(db: Session, wallet_id: int) -> None:
+    try:
+        require_wallet(db, wallet_id)
+    except ValueError as failure:
+        raise EntryError(str(failure)) from failure
+
+
 def _fill(db: Session, t: models.Transaction, data: schemas.TransactionIn) -> None:
     owner = None
     if data.owner_id is not None:
         owner = require(db, models.Owner, data.owner_id, "dono")
+    _wallet(db, data.wallet_id)
     t.asset = _asset(db, data, t.id)
     t.owner = owner
     for field, value in data.model_dump(exclude={"ticker", "asset_class", "owner_id"}).items():
         setattr(t, field, value)
 
 
-def _check(db: Session, *pairs: tuple[int | None, int]) -> None:
+def _check(db: Session, *keys: tuple[int | None, int, int]) -> None:
     db.flush()
     try:
-        for owner_id, asset_id in set(pairs):
-            check_history(db, owner_id, asset_id)
+        for key in set(keys):
+            check_history(db, *key)
     except InsufficientQuantity as error:
         db.rollback()
         raise EntryError(f"posição insuficiente: {error}") from error
+
+
+def _key(t: models.Transaction) -> tuple[int | None, int, int]:
+    return t.owner_id, t.wallet_id, t.asset_id
 
 
 def create_transactions(
@@ -155,7 +168,7 @@ def create_transactions(
         db.add(t)
         db.flush()
         created.append(t)
-    _check(db, *((t.owner_id, t.asset_id) for t in created))
+    _check(db, *(_key(t) for t in created))
     for t in created:
         log(
             db,
@@ -174,11 +187,11 @@ def update_transaction(
     db: Session, transaction_id: int, data: schemas.TransactionIn, origin: str
 ) -> models.Transaction:
     t = require(db, models.Transaction, transaction_id, "lançamento")
-    pair = (t.owner_id, t.asset_id)
+    key = _key(t)
     before = transaction_data(t)
     _fill(db, t, data)
     db.flush()
-    _check(db, pair, (t.owner_id, t.asset_id))
+    _check(db, key, _key(t))
     log(
         db,
         origin,
@@ -195,10 +208,10 @@ def update_transaction(
 
 def delete_transaction(db: Session, transaction_id: int, origin: str) -> str:
     t = require(db, models.Transaction, transaction_id, "lançamento")
-    pair = (t.owner_id, t.asset_id)
+    key = _key(t)
     summary, before = _describe_transaction(t), transaction_data(t)
     db.delete(t)
-    _check(db, pair)
+    _check(db, key)
     log(db, origin, "apagar", "lançamento", transaction_id, summary, before)
     db.commit()
     return summary
@@ -234,7 +247,7 @@ def link_statement_line(
     if t.settlement_date and t.settlement_date < t.date:
         db.rollback()
         raise EntryError("a liquidação não pode ser antes da negociação")
-    _check(db, (t.owner_id, t.asset_id))
+    _check(db, _key(t))
     log(
         db,
         origin,
@@ -251,6 +264,7 @@ def link_statement_line(
 
 def create_movement(db: Session, data: schemas.CashMovementIn, origin: str) -> models.CashMovement:
     owner = require(db, models.Owner, data.owner_id, "dono")
+    _wallet(db, data.wallet_id)
     m = models.CashMovement(**data.model_dump(exclude={"owner_id"}), owner=owner)
     db.add(m)
     db.flush()
@@ -264,6 +278,7 @@ def update_movement(
 ) -> models.CashMovement:
     m = require(db, models.CashMovement, movement_id, "aporte")
     owner = require(db, models.Owner, data.owner_id, "dono")
+    _wallet(db, data.wallet_id)
     before = movement_data(m)
     for field, value in data.model_dump(exclude={"owner_id"}).items():
         setattr(m, field, value)

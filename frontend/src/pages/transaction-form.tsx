@@ -16,6 +16,7 @@ import {
 import { useSubmit } from '@/lib/hooks'
 import { centsToInput, formatQuantity, parseCoin, today } from '@/lib/money'
 import { PriceCheck, useReference } from '@/pages/price-check'
+import { scopeOf, target } from '@/lib/wallets'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
 export function TransactionForm(props: {
@@ -61,7 +62,7 @@ export function TransactionForm(props: {
         dividend ? 'Valor recebido' : byAmount ? 'Valor' : 'Preço',
       )
       const body: TransactionInput = {
-        owner_id: data.get('owner_id') ? Number(data.get('owner_id')) : null,
+        ...target(data.get('owner_id')),
         ticker: String(data.get('ticker')),
         asset_class: assetClass,
         kind,
@@ -108,7 +109,7 @@ export function TransactionForm(props: {
         id="owner"
         label="Carteira"
         owners={props.owners}
-        value={editing?.owner_id}
+        value={editing ? (editing.owner_id ?? scopeOf(editing.wallet_id)) : undefined}
         joint
       />
       <Field id="ticker" label="Ticker">

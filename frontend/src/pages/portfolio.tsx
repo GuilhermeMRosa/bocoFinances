@@ -24,6 +24,7 @@ import {
 } from '@/lib/api'
 import { classColors, type Slice, sliceNames } from '@/lib/classes'
 import { useLoad, useSubmit } from '@/lib/hooks'
+import { scopeOf, useWallets } from '@/lib/wallets'
 import {
   centsToInput,
   formatDate,
@@ -340,8 +341,21 @@ function Positions(props: { positions: Position[]; total: number; onSaved: () =>
   )
 }
 
+function WalletShares(props: {
+  walletId: number
+  owners: Owner[]
+  evenEmpty: boolean
+  version: string
+}) {
+  // o parâmetro v só serve para consultar de novo quando os totais mudam
+  const shares = useLoad<Shares | null>(`/shares?wallet=${props.walletId}&v=${props.version}`, null)
+  if (!shares.data) return <ErrorMessage>{shares.error}</ErrorMessage>
+  if (!shares.data.people.length && !props.evenEmpty) return null
+  return <SharesCard shares={shares.data} owners={props.owners} onChanged={shares.reload} />
+}
+
 export function PortfolioPage({ query, owners }: { query: string; owners: Owner[] }) {
-  const shares = useLoad<Shares | null>('/shares', null)
+  const wallets = useWallets()
   const fixed = useLoad<FixedIncome[]>(`/fixed-income${query}`, [])
   const summary = useLoad<Summary | null>(`/summary${query}`, null)
   const positions = useLoad<Position[]>(`/positions${query}`, [])
@@ -350,23 +364,30 @@ export function PortfolioPage({ query, owners }: { query: string; owners: Owner[
   function reload() {
     summary.reload()
     positions.reload()
-    shares.reload()
     fixed.reload()
   }
 
   if (!data) return <ErrorMessage>{summary.error}</ErrorMessage>
 
-  const joint = (query === '' || query === '?owner=0') && !!shares.data?.people.length
+  const shown = wallets.list.filter(
+    (w) => query === '' || query === `?owner=${scopeOf(w.id)}`,
+  )
 
   return (
     <div className="flex flex-col gap-5">
-      <ErrorMessage>{summary.error || positions.error || shares.error || fixed.error}</ErrorMessage>
+      <ErrorMessage>{summary.error || positions.error || fixed.error}</ErrorMessage>
       <Overview data={data} />
       <div className="grid gap-5 lg:grid-cols-2">
         {data.distribution.length > 0 && <Distribution summary={data} />}
-        {joint && shares.data && (
-          <SharesCard shares={shares.data} owners={owners} onChanged={shares.reload} />
-        )}
+        {shown.map((w) => (
+          <WalletShares
+            key={w.id}
+            walletId={w.id}
+            owners={owners}
+            evenEmpty={query !== ''}
+            version={`${data.value_cents}.${data.cash_cents}`}
+          />
+        ))}
       </div>
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-3">

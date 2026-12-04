@@ -17,6 +17,7 @@ import { Cash } from '@/pages/cash'
 import { People } from '@/pages/people'
 import { SettingsCard } from '@/pages/settings'
 import { TransactionForm } from '@/pages/transaction-form'
+import { WalletsCard } from '@/pages/wallets'
 
 export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersChanged: () => void }) {
   const list = useLoad<Transaction[]>(`/transactions${props.query}`, [])
@@ -128,6 +129,7 @@ export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersCha
       </Card>
 
       <Cash owners={props.owners} query={props.query} />
+      <WalletsCard onChanged={list.reload} />
       {people}
       <SettingsCard />
     </div>

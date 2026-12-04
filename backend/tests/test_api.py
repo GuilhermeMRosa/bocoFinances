@@ -149,15 +149,19 @@ def test_divisao_nao_perde_centavo_e_avisa_estimativa(client):
         assert sum(p[method]["value_cents"] for p in result["people"]) == result["total_cents"]
 
 
-def rename(client, name):
-    return client.put("/api/joint-wallet", json={"name": name})
+def rename(client, name, wallet=0):
+    return client.put(f"/api/wallets/{wallet}", json={"name": name})
+
+
+def new_wallet(client, name="Viagem"):
+    return client.post("/api/wallets", json={"name": name})
 
 
 def test_carteira_conjunta_pode_ganhar_nome(client):
-    assert client.get("/api/joint-wallet").json() == {"name": "Conjunta"}
+    assert client.get("/api/wallets").json() == [{"id": 0, "name": "Conjunta"}]
     launch(client, None)
 
-    assert rename(client, "  Besties ").json() == {"name": "Besties"}
+    assert rename(client, "  Besties ").json() == {"id": 0, "name": "Besties"}
     assert client.get("/api/transactions").json()[0]["owner_name"] == "Besties"
     assert rename(client, "Conjunta").status_code == 200
 
@@ -169,7 +173,56 @@ def test_nome_de_carteira_nao_confunde_com_pessoa_ou_filtro(client):
     assert rename(client, "Todos").status_code == 422
     assert rename(client, "   ").status_code == 422
     rename(client, "Besties")
+    assert new_wallet(client, "besties").status_code == 422
     assert client.post("/api/owners", json={"name": "besties"}).status_code == 409
+
+
+def test_carteiras_conjuntas_tem_saldo_posicao_e_divisao_proprios(client):
+    ana, bia = owner(client), owner(client, "Bia")
+    trip = new_wallet(client).json()["id"]
+    deposit(client, ana, 50000)
+    deposit(client, bia, 30000, wallet_id=trip)
+    launch(client, None, wallet_id=trip)
+
+    first = client.get("/api/summary?owner=0").json()
+    other = client.get(f"/api/summary?owner=-{trip}").json()
+
+    assert (first["cash_cents"], first["cost_cents"]) == (50000, 0)
+    assert (other["cash_cents"], other["cost_cents"]) == (20000, 10000)
+    assert client.get("/api/positions?owner=0").json() == []
+    result = client.get(f"/api/shares?wallet={trip}").json()
+    assert [p["owner_name"] for p in result["people"]] == ["Bia"]
+    assert client.get("/api/summary").json()["contributed_cents"] == 80000
+
+
+def test_percentual_de_uma_carteira_nao_afeta_a_outra(client):
+    ana, bia = owner(client), owner(client, "Bia")
+    trip = new_wallet(client).json()["id"]
+    body = {"method": "custom", "percents": [{"owner_id": ana, "basis_points": 10000}]}
+
+    assert client.put(f"/api/shares/division?wallet={trip}", json=body).status_code == 200
+
+    assert client.get("/api/shares").json()["custom_defined"] is False
+    assert client.get(f"/api/shares?wallet={trip}").json()["method"] == "custom"
+    assert bia
+
+
+def test_venda_nao_usa_posicao_de_outra_carteira(client):
+    trip = new_wallet(client).json()["id"]
+    launch(client, None)
+
+    assert launch(client, None, kind="sell", wallet_id=trip).status_code == 422
+
+
+def test_so_apaga_carteira_vazia_e_nunca_a_primeira(client):
+    trip = new_wallet(client).json()["id"]
+    launch(client, None, wallet_id=trip)
+
+    assert client.delete(f"/api/wallets/{trip}").status_code == 422
+    assert client.delete("/api/wallets/0").status_code == 422
+    empty = new_wallet(client, "Reserva").json()["id"]
+    assert client.delete(f"/api/wallets/{empty}").status_code == 204
+    assert launch(client, None, wallet_id=99).status_code == 422
 
 
 def divide(client, method, *percents):

@@ -43,6 +43,7 @@ def test_ferramentas_expostas(server):
 
     assert names == {
         "consultar_carteira",
+        "listar_carteiras",
         "listar_ativos",
         "registrar_cotacao",
         "resumo_do_dia",

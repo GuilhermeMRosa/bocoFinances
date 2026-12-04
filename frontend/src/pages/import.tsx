@@ -23,6 +23,7 @@ import {
 } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
 import { formatDate, formatMoney } from '@/lib/money'
+import { target } from '@/lib/wallets'
 import { OwnerSelect } from '@/pages/shared'
 
 const statusNames = { new: 'Nova', similar: 'Conferir', imported: 'Já importada' }
@@ -73,7 +74,7 @@ function Movements(props: { rows: ImportRow[]; owners: Owner[]; onDone: (text: s
           price_cents,
         }))
       const result = await api<ImportResult>('/imports/b3/confirm', 'POST', {
-        owner_id: owner ? Number(owner) : null,
+        ...target(owner),
         items,
       })
       props.onDone(`${result.created} lançamento(s) importado(s).`)

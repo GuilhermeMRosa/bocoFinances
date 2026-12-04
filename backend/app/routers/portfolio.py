@@ -34,27 +34,17 @@ def summary(db: Db, owner: int | None = None):
 
 
 @router.get("/shares", response_model=schemas.SharesOut)
-def pool_shares(db: Db):
-    return shares.split_pool(db)
-
-
-@router.get("/joint-wallet", response_model=schemas.JointWallet)
-def read_joint(db: Db):
-    return schemas.JointWallet(name=portfolio.joint_name(db))
-
-
-@router.put("/joint-wallet", response_model=schemas.JointWallet)
-def rename_joint(data: schemas.JointWallet, db: Db):
+def pool_shares(db: Db, wallet: int = 0):
     try:
-        return schemas.JointWallet(name=portfolio.rename_joint(db, data.name))
+        return shares.split_pool(db, wallet)
     except ValueError as failure:
-        raise HTTPException(422, str(failure)) from failure
+        raise HTTPException(404, str(failure)) from failure
 
 
 @router.put("/shares/division", response_model=schemas.SharesOut)
-def update_division(data: schemas.DivisionIn, db: Db):
+def update_division(data: schemas.DivisionIn, db: Db, wallet: int = 0):
     try:
-        shares.set_division(db, data)
+        shares.set_division(db, data, wallet)
     except ValueError as failure:
         raise HTTPException(422, str(failure)) from failure
-    return shares.split_pool(db)
+    return shares.split_pool(db, wallet)

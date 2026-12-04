@@ -36,6 +36,7 @@ def confirm(data: schemas.ImportConfirm, db: Db):
     items = [
         schemas.TransactionIn(
             owner_id=data.owner_id,
+            wallet_id=data.wallet_id,
             notes="importado da B3",
             **item.model_dump(exclude={"hash"}),
         )

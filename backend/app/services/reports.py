@@ -50,11 +50,11 @@ def sales(db: Session, owner: int | None) -> list[schemas.SalesMonth]:
     grouped = defaultdict(list)
     classes = {}
     for t in db.scalars(query):
-        grouped[(t.owner_id, t.asset_id)].append(_operation(t))
+        grouped[(t.owner_id, t.wallet_id, t.asset_id)].append(_operation(t))
         classes[t.asset_id] = t.asset.asset_class
 
     totals: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
-    for (_, asset_id), operations in grouped.items():
+    for (_, _, asset_id), operations in grouped.items():
         for sale in calculate_position(operations).sales:
             total = totals[(_month(sale.date), classes[asset_id])]
             total[0] += sale.proceeds_cents

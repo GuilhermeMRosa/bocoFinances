@@ -25,6 +25,7 @@ Fees = Annotated[int, Field(strict=True, ge=0, le=10**11)]
 # em cripto a quantidade vem em unidades de 0,00000001, por isso o teto maior
 Quantity = Annotated[int, Field(strict=True, ge=0, le=10**15)]
 MAX_LISTED_QUANTITY = 10**7
+WalletId = Annotated[int, Field(ge=0, le=10**6)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 FRACTIONAL = re.compile(r"^([A-Z]{4}\d{1,2})F$")
@@ -61,6 +62,7 @@ class AssetOut(BaseModel):
 
 class TransactionIn(BaseModel):
     owner_id: int | None = None  # None: carteira conjunta
+    wallet_id: WalletId = 0  # qual conjunta
     ticker: str
     asset_class: AssetClass
     kind: TransactionKind
@@ -76,6 +78,8 @@ class TransactionIn(BaseModel):
 
     @model_validator(mode="after")
     def _consistent(self):
+        if self.owner_id is not None:
+            self.wallet_id = 0
         crypto = self.asset_class == "crypto"
         self.ticker = normalize_ticker(self.ticker, crypto)
         if self.settlement_date and self.settlement_date < self.date:
@@ -108,6 +112,7 @@ class TransactionIn(BaseModel):
 class TransactionOut(BaseModel):
     id: int
     owner_id: int | None
+    wallet_id: int
     owner_name: str
     ticker: str
     asset_class: AssetClass
@@ -131,7 +136,14 @@ class CashMovementIn(BaseModel):
     kind: CashKind
     amount_cents: Cents
     shared: bool = True
+    wallet_id: WalletId = 0
     pool_value_cents: Fees | None = None
+
+    @model_validator(mode="after")
+    def _individual(self):
+        if not self.shared:
+            self.wallet_id = 0
+        return self
 
 
 class CashMovementOut(CashMovementIn):
@@ -201,15 +213,23 @@ class BatchIn(BaseModel):
     """Distribuição do saldo conjunto: várias compras gravadas juntas."""
 
     date: dt.date
+    wallet_id: WalletId = 0
     items: Annotated[list[BatchItem], Field(min_length=1, max_length=50)]
 
 
 class FixedIncomeIn(BaseModel):
     owner_id: int | None = None
+    wallet_id: WalletId = 0
     name: Name
     date: dt.date
     invested_cents: Cents
     value_cents: Fees
+
+    @model_validator(mode="after")
+    def _individual(self):
+        if self.owner_id is not None:
+            self.wallet_id = 0
+        return self
 
 
 class FixedIncomeOut(FixedIncomeIn):
@@ -231,8 +251,15 @@ class PersonShare(BaseModel):
     custom: Slice
 
 
-class JointWallet(BaseModel):
+class WalletIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
+
+
+class WalletOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
 
 
 SplitMethod = Literal["proportion", "quotas", "custom"]
@@ -260,6 +287,8 @@ class DivisionIn(BaseModel):
 
 
 class SharesOut(BaseModel):
+    wallet_id: int
+    name: str
     method: SplitMethod
     custom_defined: bool
     total_cents: int
@@ -407,6 +436,7 @@ class ImportLink(BaseModel):
 
 class ImportConfirm(BaseModel):
     owner_id: int | None = None
+    wallet_id: WalletId = 0
     items: Annotated[list[ImportItem], Field(min_length=1, max_length=2000)]
 
 

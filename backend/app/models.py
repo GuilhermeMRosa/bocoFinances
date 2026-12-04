@@ -6,13 +6,33 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 
+class Wallet(Base):
+    """Carteira conjunta. A de id 0 é a primeira, que sempre existe."""
+
+    __tablename__ = "wallets"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(30))
+    split_method: Mapped[str] = mapped_column(
+        String(12), default="proportion", server_default="proportion"
+    )
+
+
+class WalletMember(Base):
+    """Parte combinada de uma pessoa na divisão personalizada."""
+
+    __tablename__ = "wallet_members"
+
+    wallet_id: Mapped[int] = mapped_column(ForeignKey("wallets.id"), primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), primary_key=True)
+    basis_points: Mapped[int]  # 5000 = 50%
+
+
 class Owner(Base):
     __tablename__ = "owners"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60), unique=True)
-    # parte na carteira conjunta na divisão personalizada, em centésimos de por cento
-    joint_basis_points: Mapped[int | None]
 
 
 class Asset(Base):
@@ -29,6 +49,8 @@ class Transaction(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # sem dono: carteira conjunta
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"), index=True)
+    # carteira conjunta a que pertence; 0 é a primeira, e fica 0 no que é individual
+    wallet_id: Mapped[int] = mapped_column(default=0, server_default="0", index=True)
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
     kind: Mapped[str] = mapped_column(String(10))
     date: Mapped[dt.date]  # dia da negociação; em provento, o do pagamento
@@ -54,6 +76,8 @@ class CashMovement(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), index=True)
+    # carteira conjunta a que pertence; 0 é a primeira, e fica 0 no que é individual
+    wallet_id: Mapped[int] = mapped_column(default=0, server_default="0", index=True)
     date: Mapped[dt.date]
     kind: Mapped[str] = mapped_column(String(10))
     amount_cents: Mapped[int]
@@ -80,6 +104,8 @@ class FixedIncome(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"), index=True)
+    # carteira conjunta a que pertence; 0 é a primeira, e fica 0 no que é individual
+    wallet_id: Mapped[int] = mapped_column(default=0, server_default="0", index=True)
     name: Mapped[str] = mapped_column(String(60))
     date: Mapped[dt.date]
     invested_cents: Mapped[int]
@@ -109,9 +135,3 @@ class AppSettings(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     price_warning_percent: Mapped[int] = mapped_column(default=3)
-    joint_name: Mapped[str] = mapped_column(
-        String(30), default="Conjunta", server_default="Conjunta"
-    )
-    split_method: Mapped[str] = mapped_column(
-        String(12), default="proportion", server_default="proportion"
-    )

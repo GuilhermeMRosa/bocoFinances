@@ -8,6 +8,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, object_session
 
 from app import models, schemas
+from app.services import wallets
 from app.services.positions import (
     CRYPTO_SCALE,
     Operation,
@@ -35,41 +36,22 @@ def _operation(t: models.Transaction) -> Operation:
     )
 
 
-JOINT = 0  # filtro "carteira conjunta"; ids de donos começam em 1
-JOINT_NAME = "Conjunta"  # nome padrão, o usuário pode trocar
-RESERVED_NAMES = ("conjunta", "todos", "todas")
-
-
-def joint_name(db: Session) -> str:
-    with db.no_autoflush:
-        row = db.get(models.AppSettings, 1)
-    return row.joint_name if row else JOINT_NAME
+# o filtro "owner": None é tudo; maior que zero é uma pessoa; 0 ou negativo é a
+# carteira conjunta de id igual ao valor sem o sinal. ids de pessoas começam em 1
+JOINT = 0
 
 
 def owner_label(item: models.Transaction | models.FixedIncome) -> str:
-    return item.owner.name if item.owner else joint_name(object_session(item))
-
-
-def rename_joint(db: Session, name: str) -> str:
-    """Levanta ValueError se o nome confundir com uma pessoa ou um filtro."""
-    folded = name.casefold()
-    taken = [o.casefold() for o in db.scalars(select(models.Owner.name))]
-    if folded in taken or (folded in RESERVED_NAMES and folded != JOINT_NAME.casefold()):
-        raise ValueError("esse nome já é usado por uma pessoa ou por um filtro")
-    row = db.get(models.AppSettings, 1)
-    if row is None:
-        row = models.AppSettings(id=1)
-        db.add(row)
-    row.joint_name = name
-    db.commit()
-    return name
+    return item.owner.name if item.owner else wallets.name_of(object_session(item), item.wallet_id)
 
 
 def scoped(query: Select, model, owner: int | None) -> Select:
-    """None: tudo. JOINT: só a carteira conjunta. Outro valor: só aquela pessoa."""
+    """Filtra lançamentos e aplicações por pessoa ou por carteira conjunta."""
     if owner is None:
         return query
-    return query.where(model.owner_id.is_(None) if owner == JOINT else model.owner_id == owner)
+    if owner <= JOINT:
+        return query.where(model.owner_id.is_(None), model.wallet_id == -owner)
+    return query.where(model.owner_id == owner)
 
 
 def scoped_cash(query: Select, owner: int | None) -> Select:
@@ -77,14 +59,16 @@ def scoped_cash(query: Select, owner: int | None) -> Select:
     movement = models.CashMovement
     if owner is None:
         return query
-    if owner == JOINT:
-        return query.where(movement.shared)
+    if owner <= JOINT:
+        return query.where(movement.shared, movement.wallet_id == -owner)
     return query.where(movement.owner_id == owner, ~movement.shared)
 
 
-def check_history(db: Session, owner_id: int | None, asset_id: int) -> None:
+def check_history(db: Session, owner_id: int | None, wallet_id: int, asset_id: int) -> None:
     """Levanta InsufficientQuantity se o histórico deixar a posição negativa."""
-    query = select(models.Transaction).filter_by(owner_id=owner_id, asset_id=asset_id)
+    query = select(models.Transaction).filter_by(
+        owner_id=owner_id, wallet_id=wallet_id, asset_id=asset_id
+    )
     calculate_position(_operation(t) for t in db.scalars(query))
 
 
@@ -93,10 +77,10 @@ def _positions(db: Session, owner_id: int | None) -> dict[int, Position]:
     query = scoped(select(models.Transaction), models.Transaction, owner_id)
     grouped = defaultdict(list)
     for t in db.scalars(query):
-        grouped[(t.owner_id, t.asset_id)].append(_operation(t))
+        grouped[(t.owner_id, t.wallet_id, t.asset_id)].append(_operation(t))
 
     totals: dict[int, Position] = defaultdict(Position)
-    for (_, asset_id), operations in grouped.items():
+    for (_, _, asset_id), operations in grouped.items():
         position = calculate_position(operations)
         total = totals[asset_id]
         total.quantity += position.quantity
@@ -153,7 +137,7 @@ def summarize(db: Session, owner_id: int | None) -> schemas.SummaryOut:
         distribution[p.asset_class] += p.cost_cents if p.value_cents is None else p.value_cents
 
     owners = select(models.Owner).order_by(models.Owner.name)
-    if owner_id not in (None, JOINT):
+    if owner_id is not None and owner_id > JOINT:
         owners = owners.filter_by(id=owner_id)
     movements = scoped_cash(select(models.CashMovement), owner_id)
     transactions = scoped(select(models.Transaction), models.Transaction, owner_id)

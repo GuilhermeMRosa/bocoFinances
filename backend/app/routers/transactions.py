@@ -18,6 +18,7 @@ def _out(t: models.Transaction) -> schemas.TransactionOut:
         settlement_estimated=estimated,
         id=t.id,
         owner_id=t.owner_id,
+        wallet_id=t.wallet_id,
         owner_name=owner_label(t),
         ticker=t.asset.ticker,
         asset_class=t.asset.asset_class,
@@ -50,7 +51,9 @@ def create_transaction(data: schemas.TransactionIn, db: Db):
 @router.post("/batch", response_model=list[schemas.TransactionOut], status_code=201)
 def create_batch(data: schemas.BatchIn, db: Db):
     items = [
-        schemas.TransactionIn(kind="buy", date=data.date, **item.model_dump())
+        schemas.TransactionIn(
+            kind="buy", date=data.date, wallet_id=data.wallet_id, **item.model_dump()
+        )
         for item in data.items
     ]
     return [_out(t) for t in entries.create_transactions(db, items, entries.SITE)]

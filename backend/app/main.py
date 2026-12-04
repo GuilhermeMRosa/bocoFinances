@@ -12,6 +12,7 @@ from app.routers import (
     quotes,
     reports,
     transactions,
+    wallets,
 )
 from app.services.entries import EntryError
 from app.web import mount_frontend
@@ -28,6 +29,7 @@ for module in (
     history,
     reports,
     imports,
+    wallets,
 ):
     app.include_router(module.router)
 

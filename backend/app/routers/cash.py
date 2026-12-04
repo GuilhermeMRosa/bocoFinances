@@ -18,6 +18,7 @@ def _out(m: models.CashMovement) -> schemas.CashMovementOut:
         kind=m.kind,
         amount_cents=m.amount_cents,
         shared=m.shared,
+        wallet_id=m.wallet_id,
         pool_value_cents=m.pool_value_cents,
     )
 

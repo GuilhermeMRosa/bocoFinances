@@ -15,7 +15,7 @@ from app import models, schemas
 from app.db import SessionLocal
 from app.mcp_entries import register_entry_tools
 from app.mcp_tools import tool
-from app.services import entries, portfolio
+from app.services import entries, portfolio, wallets
 from app.services.positions import format_quantity
 from app.services.quote_store import UNUSUAL_PERCENT, save_quote
 from app.services.quotes.base import Quote
@@ -29,15 +29,20 @@ def reais(cents: int | None) -> str | None:
 
 
 def _owner_filter(db, carteira: str) -> int | None:
+    """Nome para o filtro "owner": pessoa é positivo, carteira conjunta é zero ou negativo."""
     name = carteira.strip().lower()
     if name in ("", "todas"):
         return None
-    joint = portfolio.joint_name(db)
-    if name in ("conjunta", joint.lower()):
+    if name == "conjunta":
         return portfolio.JOINT
+    found = wallets.list_wallets(db)
+    for wallet in found:
+        if wallet.name.lower() == name:
+            return -wallet.id
     owner = db.scalar(select(models.Owner).where(func.lower(models.Owner.name) == name))
     if owner is None:
-        raise ValueError(f"carteira não encontrada: use todas, conjunta ({joint}) ou uma pessoa")
+        names = ", ".join(w.name for w in found)
+        raise ValueError(f"carteira não encontrada: use todas, uma conjunta ({names}) ou pessoa")
     return owner.id
 
 
@@ -87,13 +92,19 @@ def create_server(session_factory=SessionLocal) -> MCPServer:
 
     @tool(server)
     def consultar_carteira(carteira: str = "todas") -> dict:
-        """Totais e posições. carteira: todas, conjunta (ou o nome dado a ela) ou uma pessoa."""
+        """Totais e posições. carteira: todas, o nome de uma carteira conjunta ou de uma pessoa."""
         with session_factory() as db:
             owner = _owner_filter(db, carteira)
             return {
                 "totais": _totals(portfolio.summarize(db, owner)),
                 "posicoes": [_position(p) for p in portfolio.list_positions(db, owner)],
             }
+
+    @tool(server)
+    def listar_carteiras() -> list[str]:
+        """Nomes das carteiras conjuntas. A primeira também atende por "conjunta"."""
+        with session_factory() as db:
+            return [w.name for w in wallets.list_wallets(db)]
 
     @tool(server)
     def listar_ativos() -> list[dict]:

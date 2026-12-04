@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import select
 
 from app import models, schemas
 from app.routers.deps import Db, require
 from app.services.portfolio import owner_label, scoped
+from app.services.wallets import require_wallet
 
 router = APIRouter(prefix="/api/fixed-income", tags=["renda fixa"])
 
@@ -12,6 +13,7 @@ def _out(f: models.FixedIncome) -> schemas.FixedIncomeOut:
     return schemas.FixedIncomeOut(
         id=f.id,
         owner_id=f.owner_id,
+        wallet_id=f.wallet_id,
         owner_name=owner_label(f),
         name=f.name,
         date=f.date,
@@ -23,6 +25,10 @@ def _out(f: models.FixedIncome) -> schemas.FixedIncomeOut:
 def _save(db: Db, f: models.FixedIncome, data: schemas.FixedIncomeIn):
     if data.owner_id is not None:
         require(db, models.Owner, data.owner_id, "dono")
+    try:
+        require_wallet(db, data.wallet_id)
+    except ValueError as failure:
+        raise HTTPException(422, str(failure)) from failure
     for field, value in data.model_dump().items():
         setattr(f, field, value)
     db.add(f)

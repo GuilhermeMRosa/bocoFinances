@@ -2,9 +2,9 @@ import { ChartColumn, History, ListPlus, Split, Upload, Wallet } from 'lucide-re
 import { useState, useSyncExternalStore } from 'react'
 import { ErrorMessage } from '@/components/field'
 import { Button } from '@/components/ui/button'
-import type { Owner } from '@/lib/api'
+import type { Owner, Wallet as JointWallet } from '@/lib/api'
 import { useLoad } from '@/lib/hooks'
-import { JointWallet } from '@/lib/joint'
+import { FIRST_WALLET, scopeOf, Wallets } from '@/lib/wallets'
 import { DistributePage } from '@/pages/distribute'
 import { EntriesPage } from '@/pages/entries'
 import { HistoryPage } from '@/pages/history'
@@ -30,12 +30,15 @@ function App() {
   const hash = useSyncExternalStore(subscribe, () => location.hash)
   const current = pages.find((p) => p.hash === hash) ?? pages[0]
   const owners = useLoad<Owner[]>('/owners', [])
-  const joint = useLoad<{ name: string }>('/joint-wallet', { name: 'Conjunta' })
+  const wallets = useLoad<JointWallet[]>('/wallets', [FIRST_WALLET])
   const [owner, setOwner] = useState<number | null>(null)
-  const query = owner === null ? '' : `?owner=${owner}`
+  // carteira apagada deixa de valer como filtro
+  const valid = owner === null || owner > 0 || wallets.data.some((w) => scopeOf(w.id) === owner)
+  const chosen = valid ? owner : null
+  const query = chosen === null ? '' : `?owner=${chosen}`
 
   return (
-    <JointWallet value={{ name: joint.data.name, reload: joint.reload }}>
+    <Wallets value={{ list: wallets.data, reload: wallets.reload }}>
     <div className="min-h-svh">
       <header className="sticky top-0 z-10 border-b bg-card/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-2.5 sm:px-8">
@@ -70,13 +73,17 @@ function App() {
                 aria-label="Filtrar por carteira"
                 className="flex w-full gap-1 overflow-x-auto rounded-xl bg-card p-1 shadow-sm ring-1 ring-foreground/6 *:flex-1 *:px-2 sm:w-auto sm:*:px-3.5"
               >
-                {[{ id: null, name: 'Todos' }, { id: 0, name: joint.data.name }, ...owners.data].map(
+                {[
+                  { id: null, name: 'Todos' },
+                  ...wallets.data.map((w) => ({ id: scopeOf(w.id), name: w.name })),
+                  ...owners.data,
+                ].map(
                   (f) => (
                     <Button
                       key={f.id ?? 'todos'}
                       type="button"
-                      variant={owner === f.id ? 'default' : 'ghost'}
-                      aria-pressed={owner === f.id}
+                      variant={chosen === f.id ? 'default' : 'ghost'}
+                      aria-pressed={chosen === f.id}
                       onClick={() => setOwner(f.id)}
                     >
                       {f.name}
@@ -109,7 +116,7 @@ function App() {
         </div>
       </main>
     </div>
-    </JointWallet>
+    </Wallets>
   )
 }
 

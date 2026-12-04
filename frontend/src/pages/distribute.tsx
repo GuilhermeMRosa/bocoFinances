@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type Asset, type AssetClass, classNames, type Summary } from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
-import { useJointWallet } from '@/lib/joint'
+import { scopeOf, useWallets } from '@/lib/wallets'
 import { formatMoney, formatPercent, parseCents, today } from '@/lib/money'
 
 interface Row {
@@ -28,8 +28,36 @@ const emptyRow = (key: number): Row => ({
 const rowTotal = (row: Row) => (Number(row.quantity) || 0) * (parseCents(row.price) ?? 0)
 
 export function DistributePage() {
-  const wallet = useJointWallet()
-  const summary = useLoad<Summary | null>('/summary?owner=0', null)
+  const wallets = useWallets()
+  const [walletId, setWalletId] = useState(0)
+
+  return (
+    <div className="flex flex-col gap-5">
+      {wallets.list.length > 1 && (
+        <div className="max-w-xs">
+          <Field id="distribute-wallet" label="Carteira">
+            <Select
+              id="distribute-wallet"
+              value={walletId}
+              onChange={(event) => setWalletId(Number(event.target.value))}
+            >
+              {wallets.list.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
+      <Distribute key={walletId} walletId={walletId} />
+    </div>
+  )
+}
+
+function Distribute({ walletId }: { walletId: number }) {
+  const name = useWallets().nameOf(walletId)
+  const summary = useLoad<Summary | null>(`/summary?owner=${scopeOf(walletId)}`, null)
   const assets = useLoad<Asset[]>('/assets', [])
   const [rows, setRows] = useState([emptyRow(0)])
   const [saved, setSaved] = useState('')
@@ -67,9 +95,9 @@ export function DistributePage() {
           price_cents,
         }
       })
-      await api('/transactions/batch', 'POST', { date, items })
+      await api('/transactions/batch', 'POST', { date, items, wallet_id: walletId })
       setRows([emptyRow(0)])
-      setSaved(`${items.length} compra(s) registrada(s) em ${wallet.name}.`)
+      setSaved(`${items.length} compra(s) registrada(s) em ${name}.`)
       summary.reload()
       assets.reload()
     })
@@ -78,7 +106,7 @@ export function DistributePage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle id="titulo-distribuir">Distribuir o saldo de {wallet.name}</CardTitle>
+        <CardTitle id="titulo-distribuir">Distribuir o saldo de {name}</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <ErrorMessage>{summary.error}</ErrorMessage>

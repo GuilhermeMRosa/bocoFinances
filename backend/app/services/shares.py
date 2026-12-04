@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
+from app.services import wallets
 from app.services.portfolio import JOINT, scoped_cash, summarize
 
 
@@ -61,30 +62,44 @@ def _slice(allocation: dict[int, tuple[float, int]], owner_id: int) -> schemas.S
     return schemas.Slice(share=share, value_cents=value)
 
 
-def set_division(db: Session, data: schemas.DivisionIn) -> None:
+def _members(db: Session, wallet_id: int) -> list[models.WalletMember]:
+    return list(db.scalars(select(models.WalletMember).filter_by(wallet_id=wallet_id)))
+
+
+def set_division(db: Session, data: schemas.DivisionIn, wallet_id: int) -> None:
     """Grava o método e, se vierem, os percentuais. Levanta ValueError se não fechar."""
-    owners = {o.id: o for o in db.scalars(select(models.Owner))}
+    wallet = wallets.stored(db, wallet_id)
+    db.flush()
     if data.percents is not None:
-        if unknown := [p.owner_id for p in data.percents if p.owner_id not in owners]:
+        known = set(db.scalars(select(models.Owner.id)))
+        if unknown := [p.owner_id for p in data.percents if p.owner_id not in known]:
             raise ValueError(f"pessoa não encontrada: {unknown[0]}")
-        agreed = {p.owner_id: p.basis_points for p in data.percents}
-        for owner in owners.values():
-            owner.joint_basis_points = agreed.get(owner.id)
-    if data.method == "custom" and not any(o.joint_basis_points for o in owners.values()):
+        for member in _members(db, wallet_id):
+            db.delete(member)
+        db.flush()
+        db.add_all(
+            models.WalletMember(
+                wallet_id=wallet_id, owner_id=p.owner_id, basis_points=p.basis_points
+            )
+            for p in data.percents
+            if p.basis_points
+        )
+        db.flush()
+    if data.method == "custom" and not _members(db, wallet_id):
+        db.rollback()
         raise ValueError("informe os percentuais da divisão personalizada")
-    row = db.get(models.AppSettings, 1)
-    if row is None:
-        row = models.AppSettings(id=1)
-        db.add(row)
-    row.split_method = data.method
+    wallet.split_method = data.method
     db.commit()
 
 
-def split_pool(db: Session) -> schemas.SharesOut:
-    pool = summarize(db, JOINT)
+def split_pool(db: Session, wallet_id: int = JOINT) -> schemas.SharesOut:
+    """Levanta ValueError se a carteira não existe."""
+    wallet = wallets.require_wallet(db, wallet_id)
+    scope = -wallet_id
+    pool = summarize(db, scope)
     total = pool.value_cents + pool.cash_cents
 
-    query = scoped_cash(select(models.CashMovement), JOINT).order_by(
+    query = scoped_cash(select(models.CashMovement), scope).order_by(
         models.CashMovement.date, models.CashMovement.id
     )
     movements = [
@@ -104,9 +119,9 @@ def split_pool(db: Session) -> schemas.SharesOut:
     by_quotas = allocate(total, {key: units[key] for key in contributed})
 
     owners = db.scalars(select(models.Owner).order_by(models.Owner.name)).all()
-    agreed = {o.id: Decimal(o.joint_basis_points) for o in owners if o.joint_basis_points}
+    points = {m.owner_id: m.basis_points for m in _members(db, wallet_id)}
+    agreed = {o.id: Decimal(points[o.id]) for o in owners if o.id in points}
     by_custom = allocate(total, agreed)
-    row = db.get(models.AppSettings, 1)
     people = [
         schemas.PersonShare(
             owner_id=o.id,
@@ -120,7 +135,9 @@ def split_pool(db: Session) -> schemas.SharesOut:
         if o.id in contributed or o.id in agreed
     ]
     return schemas.SharesOut(
-        method=row.split_method if row else "proportion",
+        wallet_id=wallet_id,
+        name=wallet.name,
+        method=wallet.split_method,
         custom_defined=bool(agreed),
         total_cents=total,
         invested_cents=pool.value_cents,

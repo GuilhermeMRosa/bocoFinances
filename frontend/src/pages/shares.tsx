@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type Owner, type Shares, type SplitMethod } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
-import { useJointWallet } from '@/lib/joint'
+import { useWallets } from '@/lib/wallets'
 import {
   centsToInput,
   formatMoney,
@@ -66,9 +66,9 @@ function PercentForm({
     <form onSubmit={submit} aria-label="Percentual de cada pessoa" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-end gap-4">
         {owners.map((o) => (
-          <Field key={o.id} id={`percent-${o.id}`} label={`${o.name} (%)`}>
+          <Field key={o.id} id={`percent-${shares.wallet_id}-${o.id}`} label={`${o.name} (%)`}>
             <Input
-              id={`percent-${o.id}`}
+              id={`percent-${shares.wallet_id}-${o.id}`}
               name={`percent-${o.id}`}
               inputMode="decimal"
               defaultValue={current(o.id)}
@@ -85,8 +85,8 @@ function PercentForm({
   )
 }
 
-function WalletTitle() {
-  const wallet = useJointWallet()
+function WalletTitle({ shares, onRenamed }: { shares: Shares; onRenamed: () => void }) {
+  const wallets = useWallets()
   const [editing, setEditing] = useState(false)
   const { error, busy, run, clear } = useSubmit()
 
@@ -94,8 +94,9 @@ function WalletTitle() {
     event.preventDefault()
     const name = new FormData(event.currentTarget).get('name')
     run(async () => {
-      await api('/joint-wallet', 'PUT', { name })
-      wallet.reload()
+      await api(`/wallets/${shares.wallet_id}`, 'PUT', { name })
+      wallets.reload()
+      onRenamed()
       setEditing(false)
     })
   }
@@ -103,12 +104,12 @@ function WalletTitle() {
   if (!editing) {
     return (
       <div className="flex items-center gap-1">
-        <CardTitle>{wallet.name}: parte de cada um</CardTitle>
+        <CardTitle>{shares.name}: parte de cada um</CardTitle>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label="Renomear a carteira conjunta"
+          aria-label={`Renomear a carteira ${shares.name}`}
           title="Renomear"
           onClick={() => {
             clear()
@@ -127,8 +128,8 @@ function WalletTitle() {
         <Input
           autoFocus
           name="name"
-          aria-label="Nome da carteira conjunta"
-          defaultValue={wallet.name}
+          aria-label="Nome da carteira"
+          defaultValue={shares.name}
           required
           maxLength={30}
           className="w-44 bg-card"
@@ -167,7 +168,10 @@ export function SharesCard({
 
   function save(value: SplitMethod, percents?: () => { owner_id: number; basis_points: number }[]) {
     run(async () => {
-      await api('/shares/division', 'PUT', { method: value, percents: percents?.() })
+      await api(`/shares/division?wallet=${shares.wallet_id}`, 'PUT', {
+        method: value,
+        percents: percents?.(),
+      })
       onChanged()
     })
   }
@@ -181,7 +185,7 @@ export function SharesCard({
     <Card>
       <CardHeader className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <WalletTitle />
+          <WalletTitle shares={shares} onRenamed={onChanged} />
           <p className="text-sm text-muted-foreground">
             Total {formatMoney(shares.total_cents)}: {formatMoney(shares.invested_cents)} investidos
             e {formatMoney(shares.cash_cents)} em saldo.
@@ -206,7 +210,7 @@ export function SharesCard({
                 <label key={key} className="flex min-h-8 items-center gap-2 text-sm">
                   <input
                     type="radio"
-                    name="metodo"
+                    name={`metodo-${shares.wallet_id}`}
                     checked={selected === key}
                     onChange={() => choose(key)}
                     className="accent-primary"
@@ -227,6 +231,9 @@ export function SharesCard({
           </div>
         )}
         <ErrorMessage>{error}</ErrorMessage>
+        {shares.people.length === 0 && (
+          <p className="text-sm text-muted-foreground">Ainda sem aportes nesta carteira.</p>
+        )}
         {method === 'quotas' && shares.estimated_movements > 0 && (
           <p className="text-sm text-muted-foreground">
             Estimado: {shares.estimated_movements} movimento(s) sem o valor da carteira.

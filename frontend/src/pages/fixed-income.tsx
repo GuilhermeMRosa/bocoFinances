@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { api, type FixedIncome, type Owner } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
 import { centsToInput, formatMoney, formatSigned, resultColor, today } from '@/lib/money'
+import { target } from '@/lib/wallets'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
 function Item({ item, onChanged }: { item: FixedIncome; onChanged: () => void }) {
@@ -83,7 +84,7 @@ export function FixedIncomeCard(props: {
     run(async () => {
       const invested = readMoney(data, 'invested', 'Valor aplicado')
       await api('/fixed-income', 'POST', {
-        owner_id: data.get('owner_id') ? Number(data.get('owner_id')) : null,
+        ...target(data.get('owner_id')),
         name: data.get('name'),
         date: data.get('date'),
         invested_cents: invested,

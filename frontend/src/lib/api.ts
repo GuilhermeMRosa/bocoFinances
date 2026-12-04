@@ -21,8 +21,14 @@ export interface Owner {
   name: string
 }
 
+export interface Wallet {
+  id: number // a primeira carteira conjunta é a 0
+  name: string
+}
+
 export interface TransactionInput {
   owner_id: number | null // null: carteira conjunta
+  wallet_id: number // qual conjunta
   ticker: string
   asset_class: AssetClass
   kind: TransactionKind
@@ -52,12 +58,14 @@ export interface CashMovement {
   kind: CashKind
   amount_cents: number
   shared: boolean
+  wallet_id: number
   pool_value_cents: number | null
 }
 
 export interface FixedIncome {
   id: number
   owner_id: number | null
+  wallet_id: number
   owner_name: string
   name: string
   date: string
@@ -73,6 +81,8 @@ export interface Slice {
 export type SplitMethod = 'proportion' | 'quotas' | 'custom'
 
 export interface Shares {
+  wallet_id: number
+  name: string
   method: SplitMethod
   custom_defined: boolean
   total_cents: number
