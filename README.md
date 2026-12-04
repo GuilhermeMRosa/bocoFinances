@@ -2,7 +2,7 @@
 
 App local para acompanhar uma carteira de ações, FIIs e renda fixa simples. Os dados ficam no seu computador.
 
-Estado atual: núcleo pronto. Dá para cadastrar pessoas, lançar compras, vendas, proventos e aportes, e ver a carteira com preço médio, resultado em aberto e realizado. A cotação é informada à mão. Importação da B3, cotação automática e renda fixa ainda não foram implementadas.
+Estado atual: dá para cadastrar pessoas, registrar aportes, compras, vendas e proventos, manter uma carteira conjunta e ver a parte de cada pessoa por proporção ou por cotas, distribuir o saldo entre vários ativos e acompanhar renda fixa com valor informado à mão. A cotação também é informada à mão. Importação da B3 e cotação automática ainda não foram implementadas.
 
 Valores em reais são guardados como centavos inteiros, nunca como `float`.
 

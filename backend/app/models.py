@@ -1,6 +1,6 @@
 import datetime as dt
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, String, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -25,7 +25,8 @@ class Transaction(Base):
     __tablename__ = "transactions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    owner_id: Mapped[int] = mapped_column(ForeignKey("owners.id"), index=True)
+    # sem dono: carteira conjunta
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"), index=True)
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
     kind: Mapped[str] = mapped_column(String(10))
     date: Mapped[dt.date]
@@ -34,7 +35,7 @@ class Transaction(Base):
     fees_cents: Mapped[int] = mapped_column(default=0)
     notes: Mapped[str] = mapped_column(String(200), default="")
 
-    owner: Mapped[Owner] = relationship()
+    owner: Mapped[Owner | None] = relationship()
     asset: Mapped[Asset] = relationship()
 
 
@@ -46,6 +47,9 @@ class CashMovement(Base):
     date: Mapped[dt.date]
     kind: Mapped[str] = mapped_column(String(10))
     amount_cents: Mapped[int]
+    shared: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # quanto a carteira conjunta valia logo antes, usado no método de cotas
+    pool_value_cents: Mapped[int | None]
 
     owner: Mapped[Owner] = relationship()
 
@@ -57,3 +61,16 @@ class PriceCache(Base):
     price_cents: Mapped[int]
     fetched_at: Mapped[dt.datetime]
     source: Mapped[str] = mapped_column(String(20))
+
+
+class FixedIncome(Base):
+    __tablename__ = "fixed_income"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    date: Mapped[dt.date]
+    invested_cents: Mapped[int]
+    value_cents: Mapped[int]  # valor atual, informado à mão
+
+    owner: Mapped[Owner | None] = relationship()

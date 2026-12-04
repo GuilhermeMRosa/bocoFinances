@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app import models, schemas
 from app.routers.deps import Db, require
-from app.services import portfolio
+from app.services import portfolio, shares
 
 router = APIRouter(prefix="/api", tags=["carteira"])
 
@@ -38,3 +38,8 @@ def positions(db: Db, owner: int | None = None):
 @router.get("/summary", response_model=schemas.SummaryOut)
 def summary(db: Db, owner: int | None = None):
     return portfolio.summarize(db, owner)
+
+
+@router.get("/shares", response_model=schemas.SharesOut)
+def pool_shares(db: Db):
+    return shares.split_pool(db)

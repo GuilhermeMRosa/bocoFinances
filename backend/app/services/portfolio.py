@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -13,7 +13,28 @@ def _operation(t: models.Transaction) -> Operation:
     return Operation(t.kind, t.date, t.quantity, t.price_cents, t.fees_cents, order=t.id)
 
 
-def check_history(db: Session, owner_id: int, asset_id: int) -> None:
+JOINT = 0  # filtro "carteira conjunta"; ids de donos começam em 1
+JOINT_NAME = "Conjunta"
+
+
+def scoped(query: Select, model, owner: int | None) -> Select:
+    """None: tudo. JOINT: só a carteira conjunta. Outro valor: só aquela pessoa."""
+    if owner is None:
+        return query
+    return query.where(model.owner_id.is_(None) if owner == JOINT else model.owner_id == owner)
+
+
+def scoped_cash(query: Select, owner: int | None) -> Select:
+    """Aporte conjunto pertence à carteira conjunta, e não ao saldo da pessoa."""
+    movement = models.CashMovement
+    if owner is None:
+        return query
+    if owner == JOINT:
+        return query.where(movement.shared)
+    return query.where(movement.owner_id == owner, ~movement.shared)
+
+
+def check_history(db: Session, owner_id: int | None, asset_id: int) -> None:
     """Levanta InsufficientQuantity se o histórico deixar a posição negativa."""
     query = select(models.Transaction).filter_by(owner_id=owner_id, asset_id=asset_id)
     calculate_position(_operation(t) for t in db.scalars(query))
@@ -21,9 +42,7 @@ def check_history(db: Session, owner_id: int, asset_id: int) -> None:
 
 def _positions(db: Session, owner_id: int | None) -> dict[int, Position]:
     """Posição por ativo. O preço médio é calculado por dono e depois somado."""
-    query = select(models.Transaction)
-    if owner_id is not None:
-        query = query.filter_by(owner_id=owner_id)
+    query = scoped(select(models.Transaction), models.Transaction, owner_id)
     grouped = defaultdict(list)
     for t in db.scalars(query):
         grouped[(t.owner_id, t.asset_id)].append(_operation(t))
@@ -79,18 +98,21 @@ def summarize(db: Session, owner_id: int | None) -> schemas.SummaryOut:
         distribution[p.asset_class] += p.cost_cents if p.value_cents is None else p.value_cents
 
     owners = select(models.Owner).order_by(models.Owner.name)
-    movements = select(models.CashMovement)
-    transactions = select(models.Transaction)
-    if owner_id is not None:
+    if owner_id not in (None, JOINT):
         owners = owners.filter_by(id=owner_id)
-        movements = movements.filter_by(owner_id=owner_id)
-        transactions = transactions.filter_by(owner_id=owner_id)
+    movements = scoped_cash(select(models.CashMovement), owner_id)
+    transactions = scoped(select(models.Transaction), models.Transaction, owner_id)
+    fixed = db.scalars(scoped(select(models.FixedIncome), models.FixedIncome, owner_id)).all()
+    fixed_invested = sum(f.invested_cents for f in fixed)
+    fixed_value = sum(f.value_cents for f in fixed)
+    if fixed:
+        distribution["fixed"] = fixed_value
 
     contributed = defaultdict(int)
     for m in db.scalars(movements):
         contributed[m.owner_id] += m.amount_cents if m.kind == "deposit" else -m.amount_cents
 
-    cash = sum(contributed.values())
+    cash = sum(contributed.values()) - fixed_invested
     for t in db.scalars(transactions):
         if t.kind == "buy":
             cash -= t.quantity * t.price_cents + t.fees_cents
@@ -100,10 +122,10 @@ def summarize(db: Session, owner_id: int | None) -> schemas.SummaryOut:
             cash += t.price_cents - t.fees_cents
 
     return schemas.SummaryOut(
-        cost_cents=sum(p.cost_cents for p in positions),
+        cost_cents=sum(p.cost_cents for p in positions) + fixed_invested,
         value_cents=sum(distribution.values()),
-        unrealized_cents=sum(p.unrealized_cents for p in quoted),
-        quoted_cost_cents=sum(p.cost_cents for p in quoted),
+        unrealized_cents=sum(p.unrealized_cents for p in quoted) + fixed_value - fixed_invested,
+        quoted_cost_cents=sum(p.cost_cents for p in quoted) + fixed_invested,
         missing_quotes=len(positions) - len(quoted),
         realized_cents=sum(p.realized_cents for p in totals.values()),
         dividends_cents=sum(p.dividends_cents for p in totals.values()),

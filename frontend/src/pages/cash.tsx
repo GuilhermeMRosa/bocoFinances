@@ -1,62 +1,47 @@
 import type { FormEvent } from 'react'
+import { useState } from 'react'
 import { ErrorMessage, Field, Select } from '@/components/field'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { api, type CashMovement, type Owner } from '@/lib/api'
+import { api, type CashMovement, type Owner, type Shares } from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
-import { formatDate, formatMoney, today } from '@/lib/money'
+import { savedMethod } from '@/lib/method'
+import { centsToInput, formatDate, formatMoney, today } from '@/lib/money'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
-export function People({ owners, onChanged }: { owners: Owner[]; onChanged: () => void }) {
-  const { error, busy, run } = useSubmit()
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const name = String(new FormData(form).get('name'))
-    run(async () => {
-      await api('/owners', 'POST', { name })
-      form.reset()
-      onChanged()
-    })
-  }
-
+function PoolValue({ current }: { current: number }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Pessoas</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <p className="text-sm text-muted-foreground">
-          {owners.length
-            ? owners.map((o) => o.name).join(', ')
-            : 'Cadastre uma pessoa para começar a lançar.'}
-        </p>
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-          <Field id="owner-name" label="Nome">
-            <Input
-              id="owner-name"
-              name="name"
-              required
-              maxLength={60}
-              pattern=".*\S.*"
-              className="bg-card"
-            />
-          </Field>
-          <Button type="submit" disabled={busy}>
-            Adicionar pessoa
-          </Button>
-          <ErrorMessage>{error}</ErrorMessage>
-        </form>
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-1 sm:col-span-3">
+      <Field id="pool-value" label="Quanto a carteira conjunta valia antes (R$)">
+        <Input
+          key={current}
+          id="pool-value"
+          name="pool_value"
+          inputMode="decimal"
+          defaultValue={centsToInput(Math.max(current, 0))}
+          aria-describedby="pool-value-help"
+          className="bg-card"
+        />
+      </Field>
+      <p id="pool-value-help" className="text-xs text-muted-foreground">
+        Usado no método de cotas. Sugerido pelas cotações salvas. Em data passada, informe o valor
+        daquele dia ou deixe em branco.
+      </p>
+    </div>
   )
 }
 
 export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
   const movements = useLoad<CashMovement[]>(`/cash-movements${query}`, [])
+  const shares = useLoad<Shares | null>('/shares', null)
+  const [shared, setShared] = useState(true)
   const { error, busy, run } = useSubmit()
+
+  function reload() {
+    movements.reload()
+    shares.reload()
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,9 +53,15 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
         date: data.get('date'),
         kind: data.get('kind'),
         amount_cents: readMoney(data, 'amount', 'Valor'),
+        shared,
+        pool_value_cents:
+          shared && data.get('pool_value')
+            ? readMoney(data, 'pool_value', 'Valor da carteira')
+            : null,
       })
       form.reset()
-      movements.reload()
+      setShared(true)
+      reload()
     })
   }
 
@@ -78,7 +69,7 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
     if (!confirm(`Excluir o movimento de ${formatMoney(m.amount_cents)}?`)) return
     run(async () => {
       await api(`/cash-movements/${m.id}`, 'DELETE')
-      movements.reload()
+      reload()
     })
   }
 
@@ -91,7 +82,7 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
         <form
           onSubmit={submit}
           aria-labelledby="titulo-aporte"
-          className="grid items-end gap-4 sm:grid-cols-5"
+          className="grid items-end gap-4 sm:grid-cols-4"
         >
           <OwnerSelect id="cash-owner" owners={owners} />
           <Field id="cash-kind" label="Tipo">
@@ -119,6 +110,18 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
               className="bg-card"
             />
           </Field>
+          <label className="flex min-h-8 items-center gap-2 text-sm sm:col-span-4">
+            <input
+              type="checkbox"
+              checked={shared}
+              onChange={(event) => setShared(event.target.checked)}
+              className="accent-primary"
+            />
+            Vai para a carteira conjunta
+          </label>
+          {shared && savedMethod() === 'quotas' && shares.data && (
+            <PoolValue current={shares.data.total_cents} />
+          )}
           <Button type="submit" disabled={busy}>
             Registrar
           </Button>
@@ -129,7 +132,8 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
             <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span>
                 {formatDate(m.date)} · {m.owner_name} ·{' '}
-                {m.kind === 'deposit' ? 'Aporte' : 'Retirada'} de {formatMoney(m.amount_cents)}
+                {m.kind === 'deposit' ? 'Aporte' : 'Retirada'} de {formatMoney(m.amount_cents)} ·{' '}
+                {m.shared ? 'conjunto' : 'individual'}
               </span>
               <Button type="button" variant="ghost" onClick={() => remove(m)}>
                 Excluir

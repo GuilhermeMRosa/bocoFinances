@@ -21,7 +21,7 @@ export interface Owner {
 }
 
 export interface TransactionInput {
-  owner_id: number
+  owner_id: number | null // null: carteira conjunta
   ticker: string
   asset_class: AssetClass
   kind: TransactionKind
@@ -44,6 +44,43 @@ export interface CashMovement {
   date: string
   kind: CashKind
   amount_cents: number
+  shared: boolean
+  pool_value_cents: number | null
+}
+
+export interface FixedIncome {
+  id: number
+  owner_id: number | null
+  owner_name: string
+  name: string
+  date: string
+  invested_cents: number
+  value_cents: number
+}
+
+export interface Slice {
+  share: number
+  value_cents: number
+}
+
+export interface Shares {
+  total_cents: number
+  invested_cents: number
+  cash_cents: number
+  estimated_movements: number
+  people: {
+    owner_id: number
+    owner_name: string
+    contributed_cents: number
+    proportion: Slice
+    quotas: Slice
+  }[]
+}
+
+export interface Asset {
+  id: number
+  ticker: string
+  asset_class: AssetClass
 }
 
 export interface Position {
@@ -70,7 +107,7 @@ export interface Summary {
   contributed_cents: number
   cash_cents: number
   contributions: { owner_id: number; owner_name: string; contributed_cents: number }[]
-  distribution: { asset_class: AssetClass; value_cents: number }[]
+  distribution: { asset_class: AssetClass | 'fixed'; value_cents: number }[]
 }
 
 function errorMessage(detail: unknown): string {

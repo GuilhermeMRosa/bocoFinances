@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.routers.deps import Db, require
-from app.services.portfolio import check_history
+from app.services.portfolio import JOINT_NAME, check_history, scoped
 from app.services.positions import InsufficientQuantity
 
 router = APIRouter(prefix="/api/transactions", tags=["lançamentos"])
@@ -14,7 +14,7 @@ def _out(t: models.Transaction) -> schemas.TransactionOut:
     return schemas.TransactionOut(
         id=t.id,
         owner_id=t.owner_id,
-        owner_name=t.owner.name,
+        owner_name=t.owner.name if t.owner else JOINT_NAME,
         ticker=t.asset.ticker,
         asset_class=t.asset.asset_class,
         kind=t.kind,
@@ -36,7 +36,7 @@ def _asset(db: Session, ticker: str, asset_class: str) -> models.Asset:
     return asset
 
 
-def _commit_if_consistent(db: Session, *pairs: tuple[int, int]) -> None:
+def _commit_if_consistent(db: Session, *pairs: tuple[int | None, int]) -> None:
     db.flush()
     try:
         for owner_id, asset_id in set(pairs):
@@ -48,7 +48,8 @@ def _commit_if_consistent(db: Session, *pairs: tuple[int, int]) -> None:
 
 
 def _fill(db: Session, t: models.Transaction, data: schemas.TransactionIn) -> None:
-    require(db, models.Owner, data.owner_id, "dono")
+    if data.owner_id is not None:
+        require(db, models.Owner, data.owner_id, "dono")
     t.asset = _asset(db, data.ticker, data.asset_class)
     for field, value in data.model_dump(exclude={"ticker", "asset_class"}).items():
         setattr(t, field, value)
@@ -59,8 +60,7 @@ def list_transactions(db: Db, owner: int | None = None):
     query = select(models.Transaction).order_by(
         models.Transaction.date.desc(), models.Transaction.id.desc()
     )
-    if owner is not None:
-        query = query.filter_by(owner_id=owner)
+    query = scoped(query, models.Transaction, owner)
     return [_out(t) for t in db.scalars(query)]
 
 
@@ -72,6 +72,19 @@ def create_transaction(data: schemas.TransactionIn, db: Db):
     db.flush()
     _commit_if_consistent(db, (t.owner_id, t.asset.id))
     return _out(t)
+
+
+@router.post("/batch", response_model=list[schemas.TransactionOut], status_code=201)
+def create_batch(data: schemas.BatchIn, db: Db):
+    created = []
+    for item in data.items:
+        t = models.Transaction()
+        _fill(db, t, schemas.TransactionIn(kind="buy", date=data.date, **item.model_dump()))
+        db.add(t)
+        db.flush()
+        created.append(t)
+    _commit_if_consistent(db, *((None, t.asset.id) for t in created))
+    return [_out(t) for t in created]
 
 
 @router.put("/{transaction_id}", response_model=schemas.TransactionOut)

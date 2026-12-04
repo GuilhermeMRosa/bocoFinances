@@ -33,7 +33,7 @@ export function TransactionForm(props: {
     const data = new FormData(event.currentTarget)
     run(async () => {
       const body: TransactionInput = {
-        owner_id: Number(data.get('owner_id')),
+        owner_id: data.get('owner_id') ? Number(data.get('owner_id')) : null,
         ticker: String(data.get('ticker')),
         asset_class: data.get('asset_class') as AssetClass,
         kind,
@@ -71,7 +71,13 @@ export function TransactionForm(props: {
           </label>
         ))}
       </fieldset>
-      <OwnerSelect id="owner" owners={props.owners} value={editing?.owner_id} />
+      <OwnerSelect
+        id="owner"
+        label="Carteira"
+        owners={props.owners}
+        value={editing?.owner_id}
+        joint
+      />
       <Field id="ticker" label="Ticker">
         <Input
           id="ticker"

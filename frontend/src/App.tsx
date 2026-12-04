@@ -3,11 +3,13 @@ import { ErrorMessage } from '@/components/field'
 import { Button } from '@/components/ui/button'
 import type { Owner } from '@/lib/api'
 import { useLoad } from '@/lib/hooks'
+import { DistributePage } from '@/pages/distribute'
 import { EntriesPage } from '@/pages/entries'
 import { PortfolioPage } from '@/pages/portfolio'
 
 const pages = [
   { hash: '#carteira', name: 'Carteira' },
+  { hash: '#distribuir', name: 'Distribuir' },
   { hash: '#lancamentos', name: 'Lançamentos' },
 ]
 
@@ -39,9 +41,9 @@ function App() {
             </a>
           ))}
         </nav>
-        {owners.data.length > 1 && (
-          <div role="group" aria-label="Filtrar por pessoa" className="flex flex-wrap gap-1">
-            {[{ id: null, name: 'Todos' }, ...owners.data].map((f) => (
+        {owners.data.length > 0 && current.hash !== '#distribuir' && (
+          <div role="group" aria-label="Filtrar por carteira" className="flex flex-wrap gap-1">
+            {[{ id: null, name: 'Todos' }, { id: 0, name: 'Conjunta' }, ...owners.data].map((f) => (
               <Button
                 key={f.id ?? 'todos'}
                 type="button"
@@ -59,7 +61,9 @@ function App() {
         <h2 className="text-xl font-semibold">{current.name}</h2>
         <ErrorMessage>{owners.error}</ErrorMessage>
         {current.hash === '#carteira' ? (
-          <PortfolioPage key={query} query={query} />
+          <PortfolioPage key={query} query={query} owners={owners.data} />
+        ) : current.hash === '#distribuir' ? (
+          <DistributePage />
         ) : (
           <EntriesPage
             key={query}

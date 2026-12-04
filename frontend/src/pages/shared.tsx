@@ -9,10 +9,18 @@ export function readMoney(data: FormData, name: string, label: string): number {
   return cents
 }
 
-export function OwnerSelect({ id, owners, value }: { id: string; owners: Owner[]; value?: number }) {
+export function OwnerSelect(props: {
+  id: string
+  owners: Owner[]
+  value?: number | null
+  joint?: boolean
+  label?: string
+}) {
+  const { id, owners, value, joint } = props
   return (
-    <Field id={id} label="Pessoa">
-      <Select id={id} name="owner_id" defaultValue={value} required>
+    <Field id={id} label={props.label ?? 'Pessoa'}>
+      <Select id={id} name="owner_id" defaultValue={value ?? undefined} required={!joint}>
+        {joint && <option value="">Conjunta</option>}
         {owners.map((o) => (
           <option key={o.id} value={o.id}>
             {o.name}

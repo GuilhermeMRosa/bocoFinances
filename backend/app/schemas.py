@@ -53,7 +53,7 @@ class AssetOut(BaseModel):
 
 
 class TransactionIn(BaseModel):
-    owner_id: int
+    owner_id: int | None = None  # None: carteira conjunta
     ticker: str
     asset_class: AssetClass
     kind: TransactionKind
@@ -79,7 +79,7 @@ class TransactionIn(BaseModel):
 
 class TransactionOut(BaseModel):
     id: int
-    owner_id: int
+    owner_id: int | None
     owner_name: str
     ticker: str
     asset_class: AssetClass
@@ -96,6 +96,8 @@ class CashMovementIn(BaseModel):
     date: dt.date
     kind: CashKind
     amount_cents: Cents
+    shared: bool = True
+    pool_value_cents: Fees | None = None
 
 
 class CashMovementOut(CashMovementIn):
@@ -121,7 +123,7 @@ class PositionOut(BaseModel):
 
 
 class ClassShare(BaseModel):
-    asset_class: AssetClass
+    asset_class: AssetClass | Literal["fixed"]
     value_cents: int
 
 
@@ -143,3 +145,57 @@ class SummaryOut(BaseModel):
     cash_cents: int
     contributions: list[OwnerContribution]
     distribution: list[ClassShare]
+
+
+class BatchItem(BaseModel):
+    ticker: str
+    asset_class: AssetClass
+    quantity: Annotated[int, Field(strict=True, gt=0, le=10**7)]
+    price_cents: Cents
+    fees_cents: Fees = 0
+
+    @field_validator("ticker")
+    @classmethod
+    def _ticker(cls, value: str) -> str:
+        return normalize_ticker(value)
+
+
+class BatchIn(BaseModel):
+    """Distribuição do saldo conjunto: várias compras gravadas juntas."""
+
+    date: dt.date
+    items: Annotated[list[BatchItem], Field(min_length=1, max_length=50)]
+
+
+class FixedIncomeIn(BaseModel):
+    owner_id: int | None = None
+    name: Name
+    date: dt.date
+    invested_cents: Cents
+    value_cents: Fees
+
+
+class FixedIncomeOut(FixedIncomeIn):
+    id: int
+    owner_name: str
+
+
+class Slice(BaseModel):
+    share: float
+    value_cents: int
+
+
+class PersonShare(BaseModel):
+    owner_id: int
+    owner_name: str
+    contributed_cents: int
+    proportion: Slice
+    quotas: Slice
+
+
+class SharesOut(BaseModel):
+    total_cents: int
+    invested_cents: int
+    cash_cents: int
+    estimated_movements: int
+    people: list[PersonShare]

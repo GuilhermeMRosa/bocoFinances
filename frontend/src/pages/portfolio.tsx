@@ -13,7 +13,16 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { api, type AssetClass, classNames, type Position, type Summary } from '@/lib/api'
+import {
+  api,
+  type AssetClass,
+  classNames,
+  type FixedIncome,
+  type Owner,
+  type Position,
+  type Shares,
+  type Summary,
+} from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
 import {
   centsToInput,
@@ -24,8 +33,13 @@ import {
   parseCents,
   resultColor,
 } from '@/lib/money'
+import { FixedIncomeCard } from '@/pages/fixed-income'
+import { SharesCard } from '@/pages/shares'
 
-const classColors: Record<AssetClass, string> = {
+const sliceNames: Record<AssetClass | 'fixed', string> = { ...classNames, fixed: 'Renda fixa' }
+
+const classColors: Record<AssetClass | 'fixed', string> = {
+  fixed: '#8b5cf6',
   fii: '#0f766e',
   stock: '#e0a93b',
   etf: '#4f6bbd',
@@ -108,7 +122,7 @@ function Distribution({ summary }: { summary: Summary }) {
                 className="size-2.5 rounded-sm"
                 style={{ background: classColors[d.asset_class] }}
               />
-              {classNames[d.asset_class]} · {formatPercent(d.value_cents / summary.value_cents)}
+              {sliceNames[d.asset_class]} · {formatPercent(d.value_cents / summary.value_cents)}
             </li>
           ))}
         </ul>
@@ -117,7 +131,8 @@ function Distribution({ summary }: { summary: Summary }) {
   )
 }
 
-function Positions({ positions, onSaved }: { positions: Position[]; onSaved: () => void }) {
+function Positions(props: { positions: Position[]; total: number; onSaved: () => void }) {
+  const { positions, total, onSaved } = props
   if (positions.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -142,6 +157,7 @@ function Positions({ positions, onSaved }: { positions: Position[]; onSaved: () 
           <TableHead className="text-right">Preço médio</TableHead>
           <TableHead className="text-right">Cotação</TableHead>
           <TableHead className="text-right">Valor atual</TableHead>
+          <TableHead className="text-right">% do total</TableHead>
           <TableHead className="text-right">Resultado</TableHead>
         </TableRow>
       </TableHeader>
@@ -162,6 +178,9 @@ function Positions({ positions, onSaved }: { positions: Position[]; onSaved: () 
             <TableCell className="text-right font-semibold">
               {p.value_cents === null ? 'sem cotação' : formatMoney(p.value_cents)}
             </TableCell>
+            <TableCell className="text-right">
+              {formatPercent((p.value_cents ?? p.cost_cents) / total)}
+            </TableCell>
             <TableCell
               className={`text-right font-semibold ${resultColor(p.unrealized_cents ?? 0)}`}
             >
@@ -179,7 +198,9 @@ function Positions({ positions, onSaved }: { positions: Position[]; onSaved: () 
   )
 }
 
-export function PortfolioPage({ query }: { query: string }) {
+export function PortfolioPage({ query, owners }: { query: string; owners: Owner[] }) {
+  const shares = useLoad<Shares | null>('/shares', null)
+  const fixed = useLoad<FixedIncome[]>(`/fixed-income${query}`, [])
   const summary = useLoad<Summary | null>(`/summary${query}`, null)
   const positions = useLoad<Position[]>(`/positions${query}`, [])
   const data = summary.data
@@ -187,6 +208,8 @@ export function PortfolioPage({ query }: { query: string }) {
   function reload() {
     summary.reload()
     positions.reload()
+    shares.reload()
+    fixed.reload()
   }
 
   if (!data) return <ErrorMessage>{summary.error}</ErrorMessage>
@@ -197,7 +220,7 @@ export function PortfolioPage({ query }: { query: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <ErrorMessage>{summary.error || positions.error}</ErrorMessage>
+      <ErrorMessage>{summary.error || positions.error || shares.error || fixed.error}</ErrorMessage>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label="Valor da carteira"
@@ -234,12 +257,16 @@ export function PortfolioPage({ query }: { query: string }) {
             .join(' · ')}
         </p>
       )}
+      {(query === '' || query === '?owner=0') && !!shares.data?.people.length && (
+        <SharesCard shares={shares.data} />
+      )}
       {data.distribution.length > 0 && <Distribution summary={data} />}
       <Card>
         <CardContent>
-          <Positions positions={positions.data} onSaved={reload} />
+          <Positions positions={positions.data} total={data.value_cents} onSaved={reload} />
         </CardContent>
       </Card>
+      <FixedIncomeCard items={fixed.data} owners={owners} onChanged={reload} />
     </div>
   )
 }

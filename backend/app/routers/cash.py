@@ -3,6 +3,7 @@ from sqlalchemy import select
 
 from app import models, schemas
 from app.routers.deps import Db, require
+from app.services.portfolio import scoped_cash
 
 router = APIRouter(prefix="/api/cash-movements", tags=["aportes"])
 
@@ -15,6 +16,8 @@ def _out(m: models.CashMovement) -> schemas.CashMovementOut:
         date=m.date,
         kind=m.kind,
         amount_cents=m.amount_cents,
+        shared=m.shared,
+        pool_value_cents=m.pool_value_cents,
     )
 
 
@@ -23,8 +26,7 @@ def list_movements(db: Db, owner: int | None = None):
     query = select(models.CashMovement).order_by(
         models.CashMovement.date.desc(), models.CashMovement.id.desc()
     )
-    if owner is not None:
-        query = query.filter_by(owner_id=owner)
+    query = scoped_cash(query, owner)
     return [_out(m) for m in db.scalars(query)]
 
 

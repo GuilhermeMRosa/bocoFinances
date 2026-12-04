@@ -13,7 +13,8 @@ import {
 import { api, kindNames, type Owner, type Transaction } from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
 import { formatDate, formatMoney } from '@/lib/money'
-import { Cash, People } from '@/pages/people-and-cash'
+import { Cash } from '@/pages/cash'
+import { People } from '@/pages/people'
 import { TransactionForm } from '@/pages/transaction-form'
 
 export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersChanged: () => void }) {
@@ -78,7 +79,7 @@ export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersCha
               <TableHeader>
                 <TableRow>
                   <TableHead>Data</TableHead>
-                  <TableHead>Pessoa</TableHead>
+                  <TableHead>Carteira</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Ativo</TableHead>
                   <TableHead className="text-right">Qtd</TableHead>

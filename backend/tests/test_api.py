@@ -119,3 +119,93 @@ def test_dono_repetido(client):
     owner(client)
 
     assert client.post("/api/owners", json={"name": "ana"}).status_code == 409
+
+
+def deposit(client, owner_id, amount, day="2026-01-01", **extra):
+    data = {"owner_id": owner_id, "date": day, "kind": "deposit", "amount_cents": amount}
+    return client.post("/api/cash-movements", json=data | extra)
+
+
+def shares(client):
+    result = client.get("/api/shares").json()
+    return result, {p["owner_name"]: p for p in result["people"]}
+
+
+def test_proporcao_e_cotas_divergem_quando_a_carteira_valorizou(client):
+    ana, bia = owner(client), owner(client, "Bia")
+    deposit(client, ana, 10000)
+    launch(client, None)
+    asset = client.get("/api/assets").json()[0]["id"]
+    client.put(f"/api/assets/{asset}/quote", json={"price_cents": 1500})
+    deposit(client, bia, 10000, day="2026-02-01", pool_value_cents=15000)
+
+    result, people = shares(client)
+
+    assert (result["total_cents"], result["estimated_movements"]) == (25000, 0)
+    assert people["Ana"]["proportion"]["value_cents"] == 12500
+    assert people["Ana"]["quotas"]["value_cents"] == 15000
+    assert people["Bia"]["quotas"]["value_cents"] == 10000
+
+
+def test_divisao_nao_perde_centavo_e_avisa_estimativa(client):
+    for name in ("Ana", "Bia", "Caio"):
+        deposit(client, owner(client, name), 100)
+    deposit(client, 1, 1, kind="withdrawal")
+
+    result, _ = shares(client)
+
+    assert result["estimated_movements"] == 3
+    for method in ("proportion", "quotas"):
+        assert sum(p[method]["value_cents"] for p in result["people"]) == result["total_cents"]
+
+
+def test_distribuir_saldo_grava_compras_conjuntas(client):
+    ana = owner(client)
+    deposit(client, ana, 20000)
+    items = [
+        {"ticker": "ABCD3", "asset_class": "stock", "quantity": 1, "price_cents": 11785},
+        {"ticker": "EFGH11", "asset_class": "fii", "quantity": 5, "price_cents": 897},
+    ]
+
+    response = client.post("/api/transactions/batch", json={"date": "2026-01-02", "items": items})
+
+    assert response.status_code == 201
+    assert {t["owner_name"] for t in response.json()} == {"Conjunta"}
+    assert client.get("/api/summary?owner=0").json()["cash_cents"] == 3730
+    assert client.get(f"/api/positions?owner={ana}").json() == []
+
+
+def test_lote_com_item_invalido_nao_grava_nada(client):
+    items = [
+        {"ticker": "ABCD3", "asset_class": "stock", "quantity": 1, "price_cents": 100},
+        {"ticker": "!!", "asset_class": "stock", "quantity": 1, "price_cents": 100},
+    ]
+
+    response = client.post("/api/transactions/batch", json={"date": "2026-01-02", "items": items})
+
+    assert response.status_code == 422
+    assert client.get("/api/transactions").json() == []
+
+
+def test_aporte_individual_fica_fora_da_carteira_conjunta(client):
+    ana = owner(client)
+    deposit(client, ana, 5000)
+    deposit(client, ana, 700, shared=False)
+
+    assert client.get("/api/summary?owner=0").json()["cash_cents"] == 5000
+    assert client.get(f"/api/summary?owner={ana}").json()["cash_cents"] == 700
+    assert client.get("/api/summary").json()["cash_cents"] == 5700
+
+
+def test_renda_fixa_sai_do_saldo_e_entra_no_valor(client):
+    ana = owner(client)
+    deposit(client, ana, 1000)
+    data = {"name": "CDB", "date": "2026-01-02", "invested_cents": 447, "value_cents": 450}
+
+    created = client.post("/api/fixed-income", json=data).json()
+    summary = client.get("/api/summary").json()
+
+    assert (summary["cash_cents"], summary["value_cents"]) == (553, 450)
+    assert summary["unrealized_cents"] == 3
+    client.put(f"/api/fixed-income/{created['id']}", json=data | {"value_cents": 460})
+    assert client.get("/api/summary").json()["unrealized_cents"] == 13
