@@ -15,6 +15,7 @@ import { useLoad, useSubmit } from '@/lib/hooks'
 import { formatDate, formatMoney } from '@/lib/money'
 import { Cash } from '@/pages/cash'
 import { People } from '@/pages/people'
+import { SettingsCard } from '@/pages/settings'
 import { TransactionForm } from '@/pages/transaction-form'
 
 export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersChanged: () => void }) {
@@ -114,6 +115,7 @@ export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersCha
 
       <Cash owners={props.owners} query={props.query} />
       {people}
+      <SettingsCard />
     </div>
   )
 }

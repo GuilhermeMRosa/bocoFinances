@@ -8,6 +8,8 @@ dependencies = [
     "sqlalchemy",
     "alembic",
     "pydantic-settings",
+    "httpx",
+    "mcp>=2,<3",
 ]
 
 [project.optional-dependencies]
@@ -17,8 +19,8 @@ dev = ["pytest", "httpx", "ruff"]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["app"]
+[tool.setuptools.packages.find]
+include = ["app*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

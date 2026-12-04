@@ -1,10 +1,10 @@
 from fastapi import FastAPI
 
-from app.routers import cash, fixed_income, owners, portfolio, transactions
+from app.routers import cash, fixed_income, owners, portfolio, quotes, transactions
 
 app = FastAPI(title="bocoFinances")
 
-for module in (owners, transactions, cash, fixed_income, portfolio):
+for module in (owners, transactions, cash, fixed_income, portfolio, quotes):
     app.include_router(module.router)
 
 

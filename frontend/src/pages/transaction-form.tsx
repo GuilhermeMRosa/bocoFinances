@@ -15,6 +15,7 @@ import {
 } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
 import { centsToInput, today } from '@/lib/money'
+import { PriceCheck, useReference } from '@/pages/price-check'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
 export function TransactionForm(props: {
@@ -27,11 +28,20 @@ export function TransactionForm(props: {
   const [kind, setKind] = useState<TransactionKind>(editing?.kind ?? 'buy')
   const { error, busy, run } = useSubmit()
   const dividend = kind === 'dividend'
+  const [ticker, setTicker] = useState(editing?.ticker ?? '')
+  const [date, setDate] = useState(editing?.date ?? today())
+  const [price, setPrice] = useState(editing ? centsToInput(editing.price_cents) : '')
+  const { reference, failure, lookup } = useReference()
+  // a referência é o preço de agora: só serve para operação de hoje
+  const comparable = !dividend && date === today()
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     run(async () => {
+      const symbol = ticker.trim().toUpperCase()
+      const checked = comparable && reference?.ticker === symbol ? reference : null
+      const unchanged = editing?.ticker === symbol && editing.date === date
       const body: TransactionInput = {
         owner_id: data.get('owner_id') ? Number(data.get('owner_id')) : null,
         ticker: String(data.get('ticker')),
@@ -42,6 +52,9 @@ export function TransactionForm(props: {
         price_cents: readMoney(data, 'price', dividend ? 'Valor recebido' : 'Preço'),
         fees_cents: data.get('fees') ? readMoney(data, 'fees', 'Taxas') : 0,
         notes: String(data.get('notes')),
+        reference_price_cents:
+          checked?.price_cents ?? (unchanged ? editing.reference_price_cents : null),
+        reference_at: checked?.at ?? (unchanged ? editing.reference_at : null),
       }
       if (editing) await api(`/transactions/${editing.id}`, 'PUT', body)
       else await api('/transactions', 'POST', body)
@@ -82,7 +95,9 @@ export function TransactionForm(props: {
         <Input
           id="ticker"
           name="ticker"
-          defaultValue={editing?.ticker}
+          value={ticker}
+          onChange={(event) => setTicker(event.target.value)}
+          onBlur={() => comparable && lookup(ticker)}
           required
           pattern="\s*[A-Za-z0-9]{4,12}\s*"
           title="Código do ativo, como ABCD3"
@@ -106,7 +121,8 @@ export function TransactionForm(props: {
           id="date"
           name="date"
           type="date"
-          defaultValue={editing?.date ?? today()}
+          value={date}
+          onChange={(event) => setDate(event.target.value)}
           required
           className="bg-card"
         />
@@ -130,7 +146,9 @@ export function TransactionForm(props: {
           id="price"
           name="price"
           inputMode="decimal"
-          defaultValue={editing ? centsToInput(editing.price_cents) : ''}
+          value={price}
+          onChange={(event) => setPrice(event.target.value)}
+          onFocus={() => comparable && lookup(ticker)}
           required
           className="bg-card"
         />
@@ -155,6 +173,11 @@ export function TransactionForm(props: {
           />
         </Field>
       </div>
+      {comparable && (!reference || reference.ticker === ticker.trim().toUpperCase()) && (
+        <div className="sm:col-span-3">
+          <PriceCheck reference={reference} failure={failure} price={price} />
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
         <Button type="submit" disabled={busy}>
           {editing ? 'Salvar alterações' : 'Registrar lançamento'}

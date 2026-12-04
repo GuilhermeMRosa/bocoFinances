@@ -1,11 +1,11 @@
-import datetime as dt
-
 from fastapi import APIRouter, Response
 from sqlalchemy import select
 
 from app import models, schemas
 from app.routers.deps import Db, require
 from app.services import portfolio, shares
+from app.services.quote_store import save_quote
+from app.services.quotes.base import Quote
 
 router = APIRouter(prefix="/api", tags=["carteira"])
 
@@ -18,14 +18,7 @@ def list_assets(db: Db):
 @router.put("/assets/{asset_id}/quote", status_code=204)
 def set_manual_quote(asset_id: int, data: schemas.QuoteIn, db: Db):
     require(db, models.Asset, asset_id, "ativo")
-    db.merge(
-        models.PriceCache(
-            asset_id=asset_id,
-            price_cents=data.price_cents,
-            fetched_at=dt.datetime.now(),
-            source="manual",
-        )
-    )
+    save_quote(db, asset_id, Quote(data.price_cents, None, "manual"))
     db.commit()
     return Response(status_code=204)
 

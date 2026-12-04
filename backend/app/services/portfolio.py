@@ -76,6 +76,8 @@ def _open_positions(db: Session, totals: dict[int, Position]) -> list[schemas.Po
                 cost_cents=position.cost_cents,
                 quote_cents=quote.price_cents if quote else None,
                 quote_at=quote.fetched_at if quote else None,
+                quote_source=quote.source if quote else None,
+                quote_needs_review=bool(quote and quote.needs_review),
                 value_cents=value,
                 unrealized_cents=None if value is None else value - position.cost_cents,
             )

@@ -1,6 +1,6 @@
 import datetime as dt
 
-from sqlalchemy import ForeignKey, String, true
+from sqlalchemy import ForeignKey, String, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -34,6 +34,9 @@ class Transaction(Base):
     price_cents: Mapped[int]
     fees_cents: Mapped[int] = mapped_column(default=0)
     notes: Mapped[str] = mapped_column(String(200), default="")
+    # cotação consultada na hora de lançar, só como conferência
+    reference_price_cents: Mapped[int | None]
+    reference_at: Mapped[dt.datetime | None]
 
     owner: Mapped[Owner | None] = relationship()
     asset: Mapped[Asset] = relationship()
@@ -60,7 +63,9 @@ class PriceCache(Base):
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), primary_key=True)
     price_cents: Mapped[int]
     fetched_at: Mapped[dt.datetime]
-    source: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(120))
+    market_at: Mapped[dt.datetime | None]  # horário do preço na fonte, se informado
+    needs_review: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class FixedIncome(Base):
@@ -74,3 +79,10 @@ class FixedIncome(Base):
     value_cents: Mapped[int]  # valor atual, informado à mão
 
     owner: Mapped[Owner | None] = relationship()
+
+
+class AppSettings(Base):
+    __tablename__ = "app_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    price_warning_percent: Mapped[int] = mapped_column(default=3)

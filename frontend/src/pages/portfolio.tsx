@@ -34,6 +34,7 @@ import {
   resultColor,
 } from '@/lib/money'
 import { FixedIncomeCard } from '@/pages/fixed-income'
+import { RefreshQuotes } from '@/pages/refresh-quotes'
 import { SharesCard } from '@/pages/shares'
 
 const sliceNames: Record<AssetClass | 'fixed', string> = { ...classNames, fixed: 'Renda fixa' }
@@ -93,7 +94,15 @@ function QuoteForm({ position, onSaved }: { position: Position; onSaved: () => v
         </Button>
       </div>
       {position.quote_at && (
-        <span className="text-xs text-muted-foreground">em {formatDate(position.quote_at)}</span>
+        <span className="max-w-48 truncate text-xs text-muted-foreground">
+          {formatDate(position.quote_at)} {position.quote_at.slice(11, 16)} ·{' '}
+          {position.quote_source}
+        </span>
+      )}
+      {position.quote_needs_review && (
+        <span className="text-xs font-medium text-destructive">
+          Variação grande: confira e clique em Salvar
+        </span>
       )}
       <ErrorMessage>{error}</ErrorMessage>
     </form>
@@ -262,7 +271,8 @@ export function PortfolioPage({ query, owners }: { query: string; owners: Owner[
       )}
       {data.distribution.length > 0 && <Distribution summary={data} />}
       <Card>
-        <CardContent>
+        <CardContent className="flex flex-col gap-3">
+          {positions.data.length > 0 && <RefreshQuotes onDone={reload} />}
           <Positions positions={positions.data} total={data.value_cents} onSaved={reload} />
         </CardContent>
       </Card>

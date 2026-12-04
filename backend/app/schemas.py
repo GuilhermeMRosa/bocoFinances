@@ -62,6 +62,8 @@ class TransactionIn(BaseModel):
     price_cents: Cents
     fees_cents: Fees = 0
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    reference_price_cents: Cents | None = None
+    reference_at: dt.datetime | None = None
 
     @field_validator("ticker")
     @classmethod
@@ -89,6 +91,8 @@ class TransactionOut(BaseModel):
     price_cents: int
     fees_cents: int
     notes: str
+    reference_price_cents: int | None
+    reference_at: dt.datetime | None
 
 
 class CashMovementIn(BaseModel):
@@ -118,6 +122,8 @@ class PositionOut(BaseModel):
     cost_cents: int
     quote_cents: int | None
     quote_at: dt.datetime | None
+    quote_source: str | None
+    quote_needs_review: bool
     value_cents: int | None
     unrealized_cents: int | None
 
@@ -199,3 +205,28 @@ class SharesOut(BaseModel):
     cash_cents: int
     estimated_movements: int
     people: list[PersonShare]
+
+
+class ReferenceOut(BaseModel):
+    price_cents: int
+    at: dt.datetime
+    source: str
+
+
+class RefreshFailure(BaseModel):
+    ticker: str
+    error: str
+
+
+class RefreshOut(BaseModel):
+    updated: list[str]
+    recent: list[str]
+    failed: list[RefreshFailure]
+
+
+class SettingsIn(BaseModel):
+    price_warning_percent: Annotated[int, Field(strict=True, ge=1, le=100)]
+
+
+class SettingsOut(SettingsIn):
+    brapi_configured: bool

@@ -23,6 +23,8 @@ def _out(t: models.Transaction) -> schemas.TransactionOut:
         price_cents=t.price_cents,
         fees_cents=t.fees_cents,
         notes=t.notes,
+        reference_price_cents=t.reference_price_cents,
+        reference_at=t.reference_at,
     )
 
 

@@ -30,6 +30,8 @@ export interface TransactionInput {
   price_cents: number
   fees_cents: number
   notes: string
+  reference_price_cents: number | null
+  reference_at: string | null
 }
 
 export interface Transaction extends TransactionInput {
@@ -77,6 +79,23 @@ export interface Shares {
   }[]
 }
 
+export interface Reference {
+  price_cents: number
+  at: string
+  source: string
+}
+
+export interface RefreshResult {
+  updated: string[]
+  recent: string[]
+  failed: { ticker: string; error: string }[]
+}
+
+export interface Settings {
+  price_warning_percent: number
+  brapi_configured: boolean
+}
+
 export interface Asset {
   id: number
   ticker: string
@@ -92,6 +111,8 @@ export interface Position {
   cost_cents: number
   quote_cents: number | null
   quote_at: string | null
+  quote_source: string | null
+  quote_needs_review: boolean
   value_cents: number | null
   unrealized_cents: number | null
 }
