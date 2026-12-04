@@ -40,6 +40,8 @@ export const formatPercent = (ratio: number) =>
 
 export const formatDate = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/')
 
+export const formatMonth = (month: string) => month.split('-').reverse().join('/')
+
 export function today(): string {
   const now = new Date()
   const two = (n: number) => String(n).padStart(2, '0')

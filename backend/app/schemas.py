@@ -65,6 +65,7 @@ class TransactionIn(BaseModel):
     asset_class: AssetClass
     kind: TransactionKind
     date: dt.date
+    settlement_date: dt.date | None = None
     quantity: Quantity = 0
     price_cents: Fees = 0
     amount_cents: Cents | None = None  # só cripto: valor da operação sem taxas
@@ -77,7 +78,10 @@ class TransactionIn(BaseModel):
     def _consistent(self):
         crypto = self.asset_class == "crypto"
         self.ticker = normalize_ticker(self.ticker, crypto)
+        if self.settlement_date and self.settlement_date < self.date:
+            raise ValueError("a liquidação não pode ser antes da negociação")
         if self.kind == "dividend":
+            self.settlement_date = None  # a data do provento já é a do pagamento
             self.quantity, self.amount_cents = 0, None
         elif self.quantity == 0:
             raise ValueError("informe a quantidade")
@@ -116,6 +120,9 @@ class TransactionOut(BaseModel):
     notes: str
     reference_price_cents: int | None
     reference_at: dt.datetime | None
+    settlement_date: dt.date | None  # a informada
+    expected_settlement: dt.date | None  # a informada ou a estimativa
+    settlement_estimated: bool
 
 
 class CashMovementIn(BaseModel):
@@ -172,6 +179,7 @@ class SummaryOut(BaseModel):
     dividends_cents: int
     contributed_cents: int
     cash_cents: int
+    unsettled_sales_cents: int  # vendas já no saldo, mas que ainda não caíram na conta
     contributions: list[OwnerContribution]
     distribution: list[ClassShare]
 
@@ -259,6 +267,149 @@ class HistoryOut(BaseModel):
     summary: str
     before: dict | None
     after: dict | None
+
+
+class MonthValue(BaseModel):
+    month: str  # AAAA-MM
+    value_cents: int
+
+
+class AssetValue(BaseModel):
+    ticker: str
+    value_cents: int
+
+
+class DividendReport(BaseModel):
+    total_cents: int
+    last_12_months_cents: int
+    months: list[MonthValue]
+    assets: list[AssetValue]
+
+
+class SalesMonth(BaseModel):
+    month: str
+    asset_class: AssetClass
+    sold_cents: int
+    result_cents: int
+
+
+class IndexValue(BaseModel):
+    value_cents: int
+    until: dt.date  # último dado publicado que entrou na conta
+
+
+class BenchmarkOut(BaseModel):
+    contributed_cents: int
+    current_cents: int
+    missing_quotes: int
+    since: dt.date | None
+    cdi: IndexValue | None
+    ipca: IndexValue | None
+    errors: list[str]
+
+
+class ImportRow(BaseModel):
+    hash: str
+    date: dt.date  # negociação, estimada em compra e venda
+    date_estimated: bool  # a planilha só informou a liquidação
+    settlement_date: dt.date | None
+    match_id: int | None = None  # lançamento do app que parece ser o mesmo
+    kind: TransactionKind
+    ticker: str
+    asset_class: AssetClass
+    quantity: int
+    price_cents: int
+    status: Literal["new", "similar", "imported"]
+    detail: str
+
+
+class HoldingRow(BaseModel):
+    ticker: str
+    b3_quantity: float
+    app_quantity: int
+    close_cents: int | None
+    matches: bool
+
+
+class BondRow(BaseModel):
+    code: str
+    name: str
+    value_cents: int
+
+
+class UpcomingRow(BaseModel):
+    ticker: str
+    label: str
+    date: str  # como a B3 informa, às vezes sem data certa
+    value_cents: int
+
+
+class ImportPreview(BaseModel):
+    kind: Literal["movements", "trades", "income", "upcoming", "position"]
+    movements: list[ImportRow]
+    upcoming: list[UpcomingRow]
+    holdings: list[HoldingRow]
+    bonds: list[BondRow]
+    app_fixed_cents: int
+    ignored: list[str]
+
+
+class ImportItem(BaseModel):
+    hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    date: dt.date
+    settlement_date: dt.date | None = None
+    kind: TransactionKind
+    ticker: str
+    asset_class: ListedClass
+    quantity: Quantity = 0
+    price_cents: Cents
+
+
+class ImportLink(BaseModel):
+    transaction_id: int
+    hash: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+    settlement_date: dt.date | None = None
+    # preenchidos só quando o usuário manda corrigir com os dados da B3
+    date: dt.date | None = None
+    price_cents: Cents | None = None
+
+
+class ImportConfirm(BaseModel):
+    owner_id: int | None = None
+    items: Annotated[list[ImportItem], Field(min_length=1, max_length=2000)]
+
+
+class ClosingPrice(BaseModel):
+    ticker: str
+    price_cents: Cents
+
+
+class ClosingPrices(BaseModel):
+    items: Annotated[list[ClosingPrice], Field(min_length=1, max_length=500)]
+
+
+class ImportResult(BaseModel):
+    created: int
+    skipped: int
+
+
+class PersonAmount(BaseModel):
+    name: str
+    amount_cents: int
+
+
+class CashStatement(BaseModel):
+    until: dt.date
+    people: list[PersonAmount]
+    contributed_cents: int
+    sales_cents: int
+    dividends_cents: int
+    purchases_cents: int
+    fees_cents: int
+    fixed_income_cents: int
+    balance_cents: int
+    unsettled_sales_cents: int
+    unsettled_purchases_cents: int
 
 
 class SettingsIn(BaseModel):

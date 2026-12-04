@@ -71,6 +71,7 @@ def transaction_data(t: models.Transaction) -> dict:
         "ativo": t.asset.ticker,
         "tipo": KINDS[t.kind],
         "data": t.date.isoformat(),
+        "liquidação": t.settlement_date and t.settlement_date.isoformat(),
         "quantidade": None if dividend else format_quantity(t.quantity, scale),
         "preço": None if dividend else money(t.price_cents),
         "valor": money(t.price_cents if dividend else gross),
@@ -142,11 +143,14 @@ def _check(db: Session, *pairs: tuple[int | None, int]) -> None:
 
 
 def create_transactions(
-    db: Session, items: list[schemas.TransactionIn], origin: str
+    db: Session,
+    items: list[schemas.TransactionIn],
+    origin: str,
+    hashes: list[str] | None = None,
 ) -> list[models.Transaction]:
     created = []
-    for data in items:
-        t = models.Transaction()
+    for index, data in enumerate(items):
+        t = models.Transaction(import_hash=hashes[index] if hashes else None)
         _fill(db, t, data)
         db.add(t)
         db.flush()
@@ -198,6 +202,51 @@ def delete_transaction(db: Session, transaction_id: int, origin: str) -> str:
     log(db, origin, "apagar", "lançamento", transaction_id, summary, before)
     db.commit()
     return summary
+
+
+def link_statement_line(
+    db: Session,
+    transaction_id: int,
+    digest: str,
+    origin: str,
+    settlement: dt.date | None = None,
+    date: dt.date | None = None,
+    price_cents: int | None = None,
+) -> models.Transaction:
+    """Marca um lançamento feito à mão como a mesma operação de uma linha da B3."""
+    t = require(db, models.Transaction, transaction_id, "lançamento")
+    if t.import_hash and t.import_hash != digest:
+        raise EntryError("esse lançamento já está ligado a outra linha da B3")
+    if db.scalar(
+        select(models.Transaction.id).where(
+            models.Transaction.import_hash == digest, models.Transaction.id != t.id
+        )
+    ):
+        raise EntryError("essa linha da B3 já foi importada")
+    before = transaction_data(t)
+    t.import_hash = digest
+    t.date = date or t.date
+    if price_cents:
+        t.price_cents = price_cents
+        t.amount_cents = None
+    if t.kind != "dividend":
+        t.settlement_date = settlement or t.settlement_date
+    if t.settlement_date and t.settlement_date < t.date:
+        db.rollback()
+        raise EntryError("a liquidação não pode ser antes da negociação")
+    _check(db, (t.owner_id, t.asset_id))
+    log(
+        db,
+        origin,
+        "editar",
+        "lançamento",
+        t.id,
+        _describe_transaction(t),
+        before,
+        transaction_data(t),
+    )
+    db.commit()
+    return t
 
 
 def create_movement(db: Session, data: schemas.CashMovementIn, origin: str) -> models.CashMovement:

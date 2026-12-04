@@ -34,9 +34,12 @@ export interface TransactionInput {
   notes: string
   reference_price_cents: number | null
   reference_at: string | null
+  settlement_date: string | null // dia em que o dinheiro se moveu, se informado
 }
 
 export interface Transaction extends TransactionInput {
+  expected_settlement: string | null
+  settlement_estimated: boolean
   id: number
   owner_name: string
 }
@@ -109,6 +112,85 @@ export interface HistoryEntry {
   after: Record<string, string | null> | null
 }
 
+export interface DividendReport {
+  total_cents: number
+  last_12_months_cents: number
+  months: { month: string; value_cents: number }[]
+  assets: { ticker: string; value_cents: number }[]
+}
+
+export interface SalesMonth {
+  month: string
+  asset_class: AssetClass
+  sold_cents: number
+  result_cents: number
+}
+
+export interface IndexValue {
+  value_cents: number
+  until: string
+}
+
+export interface Benchmark {
+  contributed_cents: number
+  current_cents: number
+  missing_quotes: number
+  since: string | null
+  cdi: IndexValue | null
+  ipca: IndexValue | null
+  errors: string[]
+}
+
+export interface ImportRow {
+  hash: string
+  date: string
+  settlement_date: string | null
+  match_id: number | null
+  date_estimated: boolean
+  kind: TransactionKind
+  ticker: string
+  asset_class: AssetClass
+  quantity: number
+  price_cents: number
+  status: 'new' | 'similar' | 'imported'
+  detail: string
+}
+
+export interface ImportPreview {
+  kind: 'movements' | 'trades' | 'income' | 'upcoming' | 'position'
+  movements: ImportRow[]
+  upcoming: { ticker: string; label: string; date: string; value_cents: number }[]
+  holdings: {
+    ticker: string
+    b3_quantity: number
+    app_quantity: number
+    close_cents: number | null
+    matches: boolean
+  }[]
+  bonds: { code: string; name: string; value_cents: number }[]
+  app_fixed_cents: number
+  ignored: string[]
+}
+
+export interface ImportResult {
+  created: number
+  skipped: number
+}
+
+export interface CashStatement {
+  until: string
+  people: { name: string; amount_cents: number }[]
+  contributed_cents: number
+  sales_cents: number
+  dividends_cents: number
+  purchases_cents: number
+  fees_cents: number
+  fixed_income_cents: number
+  balance_cents: number
+  unsettled_sales_cents: number
+  unsettled_purchases_cents: number
+}
+
 export interface Asset {
   id: number
   ticker: string
@@ -140,6 +222,7 @@ export interface Summary {
   dividends_cents: number
   contributed_cents: number
   cash_cents: number
+  unsettled_sales_cents: number
   contributions: { owner_id: number; owner_name: string; contributed_cents: number }[]
   distribution: { asset_class: AssetClass | 'fixed'; value_cents: number }[]
 }
@@ -151,10 +234,13 @@ function errorMessage(detail: unknown): string {
 }
 
 export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const file = body instanceof Blob
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
+    headers: body
+      ? { 'Content-Type': file ? 'application/octet-stream' : 'application/json' }
+      : undefined,
+    body: file ? body : body ? JSON.stringify(body) : undefined,
   }).catch(() => null)
   if (!response?.ok) {
     const data = await response?.json().catch(() => null)

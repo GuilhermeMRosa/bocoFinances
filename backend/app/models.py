@@ -29,7 +29,8 @@ class Transaction(Base):
     owner_id: Mapped[int | None] = mapped_column(ForeignKey("owners.id"), index=True)
     asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
     kind: Mapped[str] = mapped_column(String(10))
-    date: Mapped[dt.date]
+    date: Mapped[dt.date]  # dia da negociação; em provento, o do pagamento
+    settlement_date: Mapped[dt.date | None]  # dia em que o dinheiro se moveu, se informado
     quantity: Mapped[int]  # em cripto, em unidades de 0,00000001
     price_cents: Mapped[int]
     # valor da operação sem taxas, quando quantidade x preço não o reproduz (cripto)
@@ -39,6 +40,8 @@ class Transaction(Base):
     # cotação consultada na hora de lançar, só como conferência
     reference_price_cents: Mapped[int | None]
     reference_at: Mapped[dt.datetime | None]
+    # identifica a linha do extrato da B3, para não importar duas vezes
+    import_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
 
     owner: Mapped[Owner | None] = relationship()
     asset: Mapped[Asset] = relationship()

@@ -80,6 +80,7 @@ export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersCha
               <TableHeader>
                 <TableRow>
                   <TableHead>Data</TableHead>
+                  <TableHead>Liquidação</TableHead>
                   <TableHead>Carteira</TableHead>
                   <TableHead>Tipo</TableHead>
                   <TableHead>Ativo</TableHead>
@@ -92,6 +93,12 @@ export function EntriesPage(props: { owners: Owner[]; query: string; onOwnersCha
                 {list.data.map((t) => (
                   <TableRow key={t.id}>
                     <TableCell>{formatDate(t.date)}</TableCell>
+                    <TableCell>
+                      {t.expected_settlement && formatDate(t.expected_settlement)}
+                      {t.settlement_estimated && (
+                        <div className="text-xs text-muted-foreground">prevista</div>
+                      )}
+                    </TableCell>
                     <TableCell>{t.owner_name}</TableCell>
                     <TableCell>{kindNames[t.kind]}</TableCell>
                     <TableCell className="font-semibold">{t.ticker}</TableCell>

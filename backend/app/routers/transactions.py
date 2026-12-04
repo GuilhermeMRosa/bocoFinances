@@ -5,12 +5,17 @@ from app import models, schemas
 from app.routers.deps import Db
 from app.services import entries
 from app.services.portfolio import JOINT_NAME, scoped
+from app.services.settlement import settlement_of
 
 router = APIRouter(prefix="/api/transactions", tags=["lançamentos"])
 
 
 def _out(t: models.Transaction) -> schemas.TransactionOut:
+    expected, estimated = settlement_of(t.kind, t.asset.asset_class, t.date, t.settlement_date)
     return schemas.TransactionOut(
+        settlement_date=t.settlement_date,
+        expected_settlement=expected,
+        settlement_estimated=estimated,
         id=t.id,
         owner_id=t.owner_id,
         owner_name=t.owner.name if t.owner else JOINT_NAME,

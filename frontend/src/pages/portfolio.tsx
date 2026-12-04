@@ -34,6 +34,7 @@ import {
   parseCents,
   resultColor,
 } from '@/lib/money'
+import { CashStatementCard } from '@/pages/cash-statement'
 import { FixedIncomeCard } from '@/pages/fixed-income'
 import { RefreshQuotes } from '@/pages/refresh-quotes'
 import { SharesCard } from '@/pages/shares'
@@ -254,12 +255,17 @@ export function PortfolioPage({ query, owners }: { query: string; owners: Owner[
           label="Resultado realizado"
           value={formatSigned(data.realized_cents)}
           color={resultColor(data.realized_cents)}
-          detail={`Proventos: ${formatMoney(data.dividends_cents)}`}
+          detail={`Fica na carteira, não é retirada. Proventos: ${formatMoney(data.dividends_cents)}`}
         />
         <Stat
           label="Aportado"
           value={formatMoney(data.contributed_cents)}
-          detail={`Saldo em conta: ${formatMoney(data.cash_cents)}`}
+          detail={
+            `Saldo: ${formatMoney(data.cash_cents)}` +
+            (data.unsettled_sales_cents
+              ? `, com ${formatMoney(data.unsettled_sales_cents)} de venda a receber`
+              : '')
+          }
         />
       </div>
       {data.contributions.length > 1 && (
@@ -273,6 +279,7 @@ export function PortfolioPage({ query, owners }: { query: string; owners: Owner[
       {(query === '' || query === '?owner=0') && !!shares.data?.people.length && (
         <SharesCard shares={shares.data} />
       )}
+      <CashStatementCard query={query} version={data.cash_cents} />
       {data.distribution.length > 0 && <Distribution summary={data} />}
       <Card>
         <CardContent className="flex flex-col gap-3">

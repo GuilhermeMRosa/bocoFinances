@@ -6,12 +6,16 @@ import { useLoad } from '@/lib/hooks'
 import { DistributePage } from '@/pages/distribute'
 import { EntriesPage } from '@/pages/entries'
 import { HistoryPage } from '@/pages/history'
+import { ImportPage } from '@/pages/import'
 import { PortfolioPage } from '@/pages/portfolio'
+import { ReportsPage } from '@/pages/reports'
 
 const pages = [
   { hash: '#carteira', name: 'Carteira' },
   { hash: '#distribuir', name: 'Distribuir' },
   { hash: '#lancamentos', name: 'Lançamentos' },
+  { hash: '#relatorios', name: 'Relatórios' },
+  { hash: '#importar', name: 'Importar' },
   { hash: '#historico', name: 'Histórico' },
 ]
 
@@ -43,7 +47,7 @@ function App() {
             </a>
           ))}
         </nav>
-        {owners.data.length > 0 && ['#carteira', '#lancamentos'].includes(current.hash) && (
+        {owners.data.length > 0 && ['#carteira', '#lancamentos', '#relatorios'].includes(current.hash) && (
           <div role="group" aria-label="Filtrar por carteira" className="flex flex-wrap gap-1">
             {[{ id: null, name: 'Todos' }, { id: 0, name: 'Conjunta' }, ...owners.data].map((f) => (
               <Button
@@ -66,6 +70,10 @@ function App() {
           <PortfolioPage key={query} query={query} owners={owners.data} />
         ) : current.hash === '#distribuir' ? (
           <DistributePage />
+        ) : current.hash === '#relatorios' ? (
+          <ReportsPage key={query} query={query} />
+        ) : current.hash === '#importar' ? (
+          <ImportPage owners={owners.data} />
         ) : current.hash === '#historico' ? (
           <HistoryPage />
         ) : (

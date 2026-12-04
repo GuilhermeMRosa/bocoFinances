@@ -74,6 +74,7 @@ export function TransactionForm(props: {
         reference_price_cents:
           checked?.price_cents ?? (unchanged ? editing.reference_price_cents : null),
         reference_at: checked?.at ?? (unchanged ? editing.reference_at : null),
+        settlement_date: dividend ? null : String(data.get('settlement') ?? '') || null,
       }
       if (editing) await api(`/transactions/${editing.id}`, 'PUT', body)
       else await api('/transactions', 'POST', body)
@@ -140,7 +141,7 @@ export function TransactionForm(props: {
           ))}
         </Select>
       </Field>
-      <Field id="date" label="Data">
+      <Field id="date" label={dividend ? 'Data do pagamento' : 'Data da negociação'}>
         <Input
           id="date"
           name="date"
@@ -151,6 +152,18 @@ export function TransactionForm(props: {
           className="bg-card"
         />
       </Field>
+      {!dividend && (
+        <Field id="settlement" label="Data da liquidação (opcional)">
+          <Input
+            id="settlement"
+            name="settlement"
+            type="date"
+            min={date}
+            defaultValue={editing?.settlement_date ?? ''}
+            className="bg-card"
+          />
+        </Field>
+      )}
       {!dividend && (
         <Field id="quantity" label="Quantidade">
           <Input

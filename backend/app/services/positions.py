@@ -5,7 +5,7 @@ e o preço médio é derivado dele, para o arredondamento não se acumular.
 """
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -36,12 +36,20 @@ class Operation:
         return self.quantity * self.price_cents
 
 
+@dataclass(frozen=True)
+class Sale:
+    date: date
+    proceeds_cents: int  # valor vendido, sem descontar taxas
+    result_cents: int  # contra o preço médio, já com as taxas
+
+
 @dataclass
 class Position:
     quantity: int = 0
     cost_cents: int = 0
     realized_cents: int = 0
     dividends_cents: int = 0
+    sales: list[Sale] = field(default_factory=list)
 
     @property
     def average_price_cents(self) -> int | None:
@@ -90,6 +98,7 @@ def calculate_position(operations: Iterable[Operation]) -> Position:
             position.quantity -= op.quantity
             position.cost_cents -= removed
             position.realized_cents += proceeds - removed
+            position.sales.append(Sale(op.date, op.gross_cents, proceeds - removed))
         elif op.kind == DIVIDEND:
             position.dividends_cents += op.price_cents - op.fees_cents
         else:

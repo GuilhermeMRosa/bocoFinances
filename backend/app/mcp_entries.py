@@ -53,6 +53,16 @@ def day(text: str) -> dt.date:
     return value
 
 
+def settlement(text: str) -> dt.date | None:
+    """Pode estar no futuro: a liquidação vem depois da negociação."""
+    if not text.strip():
+        return None
+    try:
+        return dt.date.fromisoformat(text.strip())
+    except ValueError as error:
+        raise ValueError("liquidacao: use o formato AAAA-MM-DD") from error
+
+
 def build[T](model: type[T], **values) -> T:
     try:
         return model(**values)
@@ -104,8 +114,12 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
         taxas: str = "0",
         observacao: str = "",
         permitir_duplicado: bool = False,
+        liquidacao: str = "",
     ) -> dict:
         """Cria um lançamento. carteira: conjunta ou nome da pessoa. data: AAAA-MM-DD.
+
+        data é o dia da negociação. liquidacao é o dia em que o dinheiro se moveu: informe só
+        se o usuário souber; sem ela o app estima dois dias úteis.
 
         Ações, FIIs, ETFs e BDRs: quantidade inteira e preco por unidade.
         Cripto: quantidade com até 8 casas e valor, que é o que virou moeda, SEM a taxa.
@@ -122,6 +136,7 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
                 asset_class=CLASSES[classe],
                 kind=KINDS[tipo],
                 date=day(data),
+                settlement_date=settlement(liquidacao),
                 quantity=0 if dividend or not quantidade else quantity(quantidade, crypto),
                 price_cents=cents(valor, "valor")
                 if dividend
@@ -165,8 +180,12 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
         valor: str | None = None,
         taxas: str | None = None,
         observacao: str | None = None,
+        liquidacao: str | None = None,
     ) -> dict:
-        """Edita um lançamento. Informe só o que muda. Em cripto, valor é sem a taxa."""
+        """Edita um lançamento. Informe só o que muda. Em cripto, valor é sem a taxa.
+
+        liquidacao: dia em que o dinheiro se moveu (AAAA-MM-DD). Texto vazio apaga.
+        """
         with session_factory() as db:
             t = entries.require(db, models.Transaction, id, "lançamento")
             asset_class = CLASSES[classe] if classe else t.asset.asset_class
@@ -191,6 +210,7 @@ def register_entry_tools(server, session_factory, owner_filter) -> None:
                 asset_class=asset_class,
                 kind=kind,
                 date=day(data) if data else t.date,
+                settlement_date=t.settlement_date if liquidacao is None else settlement(liquidacao),
                 quantity=quantity(quantidade, crypto) if quantidade else t.quantity,
                 price_cents=price,
                 amount_cents=amount if crypto else None,

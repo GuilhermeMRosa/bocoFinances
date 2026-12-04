@@ -1,5 +1,6 @@
 """Junta os lançamentos do banco com as regras de posição."""
 
+import datetime as dt
 from collections import defaultdict
 from decimal import Decimal
 
@@ -14,6 +15,7 @@ from app.services.positions import (
     calculate_position,
     round_cents,
 )
+from app.services.settlement import settlement_of
 
 
 def scale_of(asset_class: str) -> int:
@@ -140,11 +142,17 @@ def summarize(db: Session, owner_id: int | None) -> schemas.SummaryOut:
         contributed[m.owner_id] += m.amount_cents if m.kind == "deposit" else -m.amount_cents
 
     cash = sum(contributed.values()) - fixed_invested
+    unsettled = 0
+    today = dt.date.today()
     for t in db.scalars(transactions):
         if t.kind == "buy":
             cash -= _operation(t).gross_cents + t.fees_cents
         elif t.kind == "sell":
-            cash += _operation(t).gross_cents - t.fees_cents
+            received = _operation(t).gross_cents - t.fees_cents
+            cash += received
+            due, _ = settlement_of(t.kind, t.asset.asset_class, t.date, t.settlement_date)
+            if due and due > today:
+                unsettled += received
         else:
             cash += t.price_cents - t.fees_cents
 
@@ -158,6 +166,7 @@ def summarize(db: Session, owner_id: int | None) -> schemas.SummaryOut:
         dividends_cents=sum(p.dividends_cents for p in totals.values()),
         contributed_cents=sum(contributed.values()),
         cash_cents=cash,
+        unsettled_sales_cents=unsettled,
         contributions=[
             schemas.OwnerContribution(
                 owner_id=o.id, owner_name=o.name, contributed_cents=contributed[o.id]
