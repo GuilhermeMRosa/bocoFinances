@@ -1,0 +1,121 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base, get_db
+from app.main import app
+
+
+@pytest.fixture
+def client():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+
+    def override():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+    engine.dispose()
+
+
+def owner(client, name="Ana"):
+    return client.post("/api/owners", json={"name": name}).json()["id"]
+
+
+def launch(client, owner_id, **changes):
+    data = {
+        "owner_id": owner_id,
+        "ticker": "ABCD3",
+        "asset_class": "stock",
+        "kind": "buy",
+        "date": "2026-01-10",
+        "quantity": 10,
+        "price_cents": 1000,
+    }
+    return client.post("/api/transactions", json=data | changes)
+
+
+def test_fracionario_vira_ticker_base(client):
+    ana = owner(client)
+
+    assert launch(client, ana, ticker="abcd3f").json()["ticker"] == "ABCD3"
+    launch(client, ana)
+
+    assert len(client.get("/api/assets").json()) == 1
+
+
+def test_venda_sem_posicao_e_recusada_e_nao_grava(client):
+    response = launch(client, owner(client), kind="sell")
+
+    assert response.status_code == 422
+    assert client.get("/api/transactions").json() == []
+    assert client.get("/api/assets").json() == []
+
+
+def test_nao_exclui_compra_que_sustenta_venda(client):
+    ana = owner(client)
+    compra = launch(client, ana).json()["id"]
+    launch(client, ana, kind="sell", date="2026-01-11")
+
+    assert client.delete(f"/api/transactions/{compra}").status_code == 422
+    assert len(client.get("/api/transactions").json()) == 2
+
+
+def test_editar_lancamento(client):
+    ana = owner(client)
+    compra = launch(client, ana).json()
+    data = {**compra, "price_cents": 1200}
+
+    response = client.put(f"/api/transactions/{compra['id']}", json=data)
+
+    assert response.status_code == 200
+    assert client.get("/api/positions").json()[0]["average_price_cents"] == 1200
+
+
+def test_preco_medio_por_dono_e_total(client):
+    ana, bia = owner(client), owner(client, "Bia")
+    launch(client, ana, price_cents=1000)
+    launch(client, bia, price_cents=2000)
+    launch(client, ana, kind="sell", date="2026-01-12", price_cents=1500)
+
+    total = client.get("/api/positions").json()[0]
+
+    assert (total["quantity"], total["average_price_cents"]) == (10, 2000)
+    assert client.get("/api/summary").json()["realized_cents"] == 5000
+    assert client.get(f"/api/positions?owner={ana}").json() == []
+
+
+def test_resumo_com_cotacao_manual_e_aporte(client):
+    ana = owner(client)
+    launch(client, ana)
+    asset = client.get("/api/assets").json()[0]["id"]
+    client.post(
+        "/api/cash-movements",
+        json={"owner_id": ana, "date": "2026-01-01", "kind": "deposit", "amount_cents": 15000},
+    )
+
+    before = client.get("/api/summary").json()
+    client.put(f"/api/assets/{asset}/quote", json={"price_cents": 1100})
+    after = client.get("/api/summary").json()
+
+    assert (before["missing_quotes"], before["value_cents"]) == (1, 10000)
+    assert (after["value_cents"], after["unrealized_cents"]) == (11000, 1000)
+    assert (after["contributed_cents"], after["cash_cents"]) == (15000, 5000)
+
+
+def test_valor_com_casas_decimais_e_recusado(client):
+    assert launch(client, owner(client), price_cents=10.5).status_code == 422
+
+
+def test_dono_repetido(client):
+    owner(client)
+
+    assert client.post("/api/owners", json={"name": "ana"}).status_code == 409

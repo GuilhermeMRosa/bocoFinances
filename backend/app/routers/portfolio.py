@@ -1,0 +1,40 @@
+import datetime as dt
+
+from fastapi import APIRouter, Response
+from sqlalchemy import select
+
+from app import models, schemas
+from app.routers.deps import Db, require
+from app.services import portfolio
+
+router = APIRouter(prefix="/api", tags=["carteira"])
+
+
+@router.get("/assets", response_model=list[schemas.AssetOut])
+def list_assets(db: Db):
+    return db.scalars(select(models.Asset).order_by(models.Asset.ticker)).all()
+
+
+@router.put("/assets/{asset_id}/quote", status_code=204)
+def set_manual_quote(asset_id: int, data: schemas.QuoteIn, db: Db):
+    require(db, models.Asset, asset_id, "ativo")
+    db.merge(
+        models.PriceCache(
+            asset_id=asset_id,
+            price_cents=data.price_cents,
+            fetched_at=dt.datetime.now(),
+            source="manual",
+        )
+    )
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/positions", response_model=list[schemas.PositionOut])
+def positions(db: Db, owner: int | None = None):
+    return portfolio.list_positions(db, owner)
+
+
+@router.get("/summary", response_model=schemas.SummaryOut)
+def summary(db: Db, owner: int | None = None):
+    return portfolio.summarize(db, owner)

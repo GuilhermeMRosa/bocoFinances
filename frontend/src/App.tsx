@@ -1,45 +1,75 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { ErrorMessage } from '@/components/field'
 import { Button } from '@/components/ui/button'
+import type { Owner } from '@/lib/api'
+import { useLoad } from '@/lib/hooks'
+import { EntriesPage } from '@/pages/entries'
+import { PortfolioPage } from '@/pages/portfolio'
 
-type Status = 'verificando' | 'ok' | 'erro'
+const pages = [
+  { hash: '#carteira', name: 'Carteira' },
+  { hash: '#lancamentos', name: 'Lançamentos' },
+]
 
-const mensagens: Record<Status, string> = {
-  verificando: 'Verificando o servidor...',
-  ok: 'Servidor conectado.',
-  erro: 'Sem resposta do servidor. Confira se o back-end está rodando.',
-}
-
-async function consultarServidor(): Promise<Status> {
-  try {
-    const resposta = await fetch('/api/health')
-    return resposta.ok ? 'ok' : 'erro'
-  } catch {
-    return 'erro'
-  }
+function subscribe(onChange: () => void) {
+  addEventListener('hashchange', onChange)
+  return () => removeEventListener('hashchange', onChange)
 }
 
 function App() {
-  const [status, setStatus] = useState<Status>('verificando')
-
-  useEffect(() => {
-    consultarServidor().then(setStatus)
-  }, [])
-
-  const tentarDeNovo = useCallback(() => {
-    setStatus('verificando')
-    consultarServidor().then(setStatus)
-  }, [])
+  const hash = useSyncExternalStore(subscribe, () => location.hash)
+  const current = pages.find((p) => p.hash === hash) ?? pages[0]
+  const owners = useLoad<Owner[]>('/owners', [])
+  const [owner, setOwner] = useState<number | null>(null)
+  const query = owner === null ? '' : `?owner=${owner}`
 
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
-      <h1 className="text-3xl font-semibold">bocoFinances</h1>
-      <p role="status" className="text-muted-foreground">
-        {mensagens[status]}
-      </p>
-      <Button onClick={tentarDeNovo} disabled={status === 'verificando'}>
-        Verificar de novo
-      </Button>
-    </main>
+    <div className="mx-auto flex min-h-svh max-w-7xl flex-col gap-6 p-4 sm:p-8">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-2xl font-bold">bocoFinances</h1>
+        <nav aria-label="Principal" className="flex gap-4">
+          {pages.map((p) => (
+            <a
+              key={p.hash}
+              href={p.hash}
+              aria-current={p === current ? 'page' : undefined}
+              className="py-2 text-sm font-medium text-muted-foreground aria-[current=page]:text-primary aria-[current=page]:underline"
+            >
+              {p.name}
+            </a>
+          ))}
+        </nav>
+        {owners.data.length > 1 && (
+          <div role="group" aria-label="Filtrar por pessoa" className="flex flex-wrap gap-1">
+            {[{ id: null, name: 'Todos' }, ...owners.data].map((f) => (
+              <Button
+                key={f.id ?? 'todos'}
+                type="button"
+                variant={owner === f.id ? 'default' : 'outline'}
+                aria-pressed={owner === f.id}
+                onClick={() => setOwner(f.id)}
+              >
+                {f.name}
+              </Button>
+            ))}
+          </div>
+        )}
+      </header>
+      <main className="flex flex-col gap-4">
+        <h2 className="text-xl font-semibold">{current.name}</h2>
+        <ErrorMessage>{owners.error}</ErrorMessage>
+        {current.hash === '#carteira' ? (
+          <PortfolioPage key={query} query={query} />
+        ) : (
+          <EntriesPage
+            key={query}
+            query={query}
+            owners={owners.data}
+            onOwnersChanged={owners.reload}
+          />
+        )}
+      </main>
+    </div>
   )
 }
 

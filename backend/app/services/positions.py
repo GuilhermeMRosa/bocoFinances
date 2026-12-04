@@ -1,0 +1,78 @@
+"""Regras de posição: preço médio e resultado.
+
+Dinheiro é sempre um inteiro em centavos. O custo total da posição é guardado,
+e o preço médio é derivado dele, para o arredondamento não se acumular.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+
+BUY = "buy"
+SELL = "sell"
+DIVIDEND = "dividend"
+
+
+@dataclass(frozen=True)
+class Operation:
+    kind: str
+    date: date
+    quantity: int
+    price_cents: int  # preço unitário; em provento, o valor total recebido
+    fees_cents: int = 0
+    order: int = 0  # desempate entre lançamentos do mesmo dia
+
+
+@dataclass
+class Position:
+    quantity: int = 0
+    cost_cents: int = 0
+    realized_cents: int = 0
+    dividends_cents: int = 0
+
+    @property
+    def average_price_cents(self) -> int | None:
+        if self.quantity == 0:
+            return None
+        return round_cents(Decimal(self.cost_cents) / self.quantity)
+
+
+class InsufficientQuantity(ValueError):
+    def __init__(self, operation: Operation, held: int):
+        self.operation = operation
+        self.held = held
+        super().__init__(
+            f"venda de {operation.quantity} em {operation.date:%d/%m/%Y} "
+            f"maior que a posição de {held}"
+        )
+
+
+def round_cents(value: Decimal) -> int:
+    return int(value.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def _sort_key(op: Operation):
+    # no mesmo dia, as compras vêm antes, independente da ordem de digitação
+    return (op.date, op.kind != BUY, op.order)
+
+
+def calculate_position(operations: Iterable[Operation]) -> Position:
+    position = Position()
+    for op in sorted(operations, key=_sort_key):
+        if op.kind == BUY:
+            position.quantity += op.quantity
+            position.cost_cents += op.quantity * op.price_cents + op.fees_cents
+        elif op.kind == SELL:
+            if op.quantity > position.quantity:
+                raise InsufficientQuantity(op, position.quantity)
+            removed = round_cents(Decimal(position.cost_cents) * op.quantity / position.quantity)
+            proceeds = op.quantity * op.price_cents - op.fees_cents
+            position.quantity -= op.quantity
+            position.cost_cents -= removed
+            position.realized_cents += proceeds - removed
+        elif op.kind == DIVIDEND:
+            position.dividends_cents += op.price_cents - op.fees_cents
+        else:
+            raise ValueError(f"tipo de operação desconhecido: {op.kind}")
+    return position
