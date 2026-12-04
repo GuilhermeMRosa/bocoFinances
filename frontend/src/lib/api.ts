@@ -70,7 +70,11 @@ export interface Slice {
   value_cents: number
 }
 
+export type SplitMethod = 'proportion' | 'quotas' | 'custom'
+
 export interface Shares {
+  method: SplitMethod
+  custom_defined: boolean
   total_cents: number
   invested_cents: number
   cash_cents: number
@@ -81,6 +85,7 @@ export interface Shares {
     contributed_cents: number
     proportion: Slice
     quotas: Slice
+    custom: Slice
   }[]
 }
 

@@ -11,6 +11,8 @@ class Owner(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60), unique=True)
+    # parte na carteira conjunta na divisão personalizada, em centésimos de por cento
+    joint_basis_points: Mapped[int | None]
 
 
 class Asset(Base):
@@ -107,3 +109,6 @@ class AppSettings(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     price_warning_percent: Mapped[int] = mapped_column(default=3)
+    split_method: Mapped[str] = mapped_column(
+        String(12), default="proportion", server_default="proportion"
+    )

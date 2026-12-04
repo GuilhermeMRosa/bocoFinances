@@ -277,7 +277,7 @@ export function PortfolioPage({ query, owners }: { query: string; owners: Owner[
         </p>
       )}
       {(query === '' || query === '?owner=0') && !!shares.data?.people.length && (
-        <SharesCard shares={shares.data} />
+        <SharesCard shares={shares.data} owners={owners} onChanged={shares.reload} />
       )}
       <CashStatementCard query={query} version={data.cash_cents} />
       {data.distribution.length > 0 && <Distribution summary={data} />}

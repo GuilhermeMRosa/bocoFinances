@@ -228,9 +228,36 @@ class PersonShare(BaseModel):
     contributed_cents: int
     proportion: Slice
     quotas: Slice
+    custom: Slice
+
+
+SplitMethod = Literal["proportion", "quotas", "custom"]
+BasisPoints = Annotated[int, Field(strict=True, ge=0, le=10000)]
+
+
+class OwnerPercent(BaseModel):
+    owner_id: int
+    basis_points: BasisPoints  # 5000 = 50%
+
+
+class DivisionIn(BaseModel):
+    method: SplitMethod
+    percents: list[OwnerPercent] | None = None  # None: mantém os que já existem
+
+    @model_validator(mode="after")
+    def complete(self):
+        if self.percents is not None:
+            owners = [p.owner_id for p in self.percents]
+            if len(owners) != len(set(owners)):
+                raise ValueError("pessoa repetida na divisão")
+            if sum(p.basis_points for p in self.percents) != 10000:
+                raise ValueError("os percentuais precisam somar 100%")
+        return self
 
 
 class SharesOut(BaseModel):
+    method: SplitMethod
+    custom_defined: bool
     total_cents: int
     invested_cents: int
     cash_cents: int

@@ -149,6 +149,51 @@ def test_divisao_nao_perde_centavo_e_avisa_estimativa(client):
         assert sum(p[method]["value_cents"] for p in result["people"]) == result["total_cents"]
 
 
+def divide(client, method, *percents):
+    body = {"method": method}
+    if percents:
+        body["percents"] = [{"owner_id": o, "basis_points": p} for o, p in percents]
+    return client.put("/api/shares/division", json=body)
+
+
+def test_divisao_personalizada_ignora_quanto_cada_um_colocou(client):
+    ana, bia = owner(client), owner(client, "Bia")
+    deposit(client, ana, 7001)
+    deposit(client, bia, 3000)
+
+    assert divide(client, "custom", (ana, 5000), (bia, 5000)).status_code == 200
+    result, people = shares(client)
+
+    assert (result["method"], result["custom_defined"]) == ("custom", True)
+    parts = [people[name]["custom"]["value_cents"] for name in ("Ana", "Bia")]
+    assert sum(parts) == 10001 and abs(parts[0] - parts[1]) == 1
+    assert people["Ana"]["contributed_cents"] == 7001
+    assert people["Ana"]["proportion"]["value_cents"] == 7001
+
+
+def test_trocar_de_metodo_mantem_os_percentuais(client):
+    ana, bia = owner(client), owner(client, "Bia")
+    deposit(client, ana, 10000)
+    divide(client, "custom", (ana, 4000), (bia, 6000))
+
+    divide(client, "proportion")
+    result, people = shares(client)
+
+    assert (result["method"], result["custom_defined"]) == ("proportion", True)
+    # quem tem percentual aparece mesmo sem ter aportado
+    assert people["Bia"]["custom"]["value_cents"] == 6000
+
+
+def test_divisao_personalizada_invalida_e_recusada(client):
+    ana = owner(client)
+
+    assert divide(client, "custom").status_code == 422
+    assert divide(client, "custom", (ana, 9999)).status_code == 422
+    assert divide(client, "custom", (ana, 5000), (ana, 5000)).status_code == 422
+    assert divide(client, "custom", (99, 10000)).status_code == 422
+    assert shares(client)[0]["method"] == "proportion"
+
+
 def test_distribuir_saldo_grava_compras_conjuntas(client):
     ana = owner(client)
     deposit(client, ana, 20000)

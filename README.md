@@ -2,7 +2,7 @@
 
 **Boco Finances**, o seu pequeno app para bocós em finanças. Acompanhe ações, FIIs, renda fixa e proventos, sozinho ou em carteira conjunta, com os dados guardados no seu próprio computador.
 
-Estado atual: dá para cadastrar pessoas, registrar aportes, compras, vendas e proventos, manter uma carteira conjunta e ver a parte de cada pessoa por proporção ou por cotas, distribuir o saldo entre vários ativos e acompanhar renda fixa com valor informado à mão. Há relatórios de proventos e vendas por mês, comparação com CDI e IPCA e exportação em CSV. A cotação pode ser digitada, buscada na brapi ou gravada pelo Claude via MCP. Também importa as planilhas de movimentação e de posição da B3.
+Estado atual: dá para cadastrar pessoas, registrar aportes, compras, vendas e proventos, manter uma carteira conjunta e ver a parte de cada pessoa por proporção, por cotas ou por um percentual combinado, distribuir o saldo entre vários ativos e acompanhar renda fixa com valor informado à mão. Há relatórios de proventos e vendas por mês, comparação com CDI e IPCA e exportação em CSV. A cotação pode ser digitada, buscada na brapi ou gravada pelo Claude via MCP. Também importa as planilhas de movimentação e de posição da B3.
 
 Valores em reais são guardados como centavos inteiros, nunca como `float`.
 

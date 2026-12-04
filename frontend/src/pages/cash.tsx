@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type CashMovement, type Owner, type Shares } from '@/lib/api'
 import { useLoad, useSubmit } from '@/lib/hooks'
-import { savedMethod } from '@/lib/method'
 import { centsToInput, formatDate, formatMoney, today } from '@/lib/money'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
@@ -119,7 +118,7 @@ export function Cash({ owners, query }: { owners: Owner[]; query: string }) {
             />
             Vai para a carteira conjunta
           </label>
-          {shared && savedMethod() === 'quotas' && shares.data && (
+          {shared && shares.data?.method === 'quotas' && (
             <PoolValue current={shares.data.total_cents} />
           )}
           <Button type="submit" disabled={busy}>

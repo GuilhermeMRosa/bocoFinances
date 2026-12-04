@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import select
 
 from app import models, schemas
@@ -35,4 +35,13 @@ def summary(db: Db, owner: int | None = None):
 
 @router.get("/shares", response_model=schemas.SharesOut)
 def pool_shares(db: Db):
+    return shares.split_pool(db)
+
+
+@router.put("/shares/division", response_model=schemas.SharesOut)
+def update_division(data: schemas.DivisionIn, db: Db):
+    try:
+        shares.set_division(db, data)
+    except ValueError as failure:
+        raise HTTPException(422, str(failure)) from failure
     return shares.split_pool(db)
