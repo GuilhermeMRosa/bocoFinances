@@ -49,8 +49,8 @@
 }
 
 :root {
-    --background: #f6f6f3;
-    --foreground: oklch(0.145 0 0);
+    --background: #f2f5f4;
+    --foreground: #0f1f1d;
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
@@ -59,20 +59,20 @@
     --primary-foreground: #ffffff;
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
+    --muted: #edf2f0;
+    --muted-foreground: #566865;
+    --accent: #edf2f0;
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.708 0 0);
+    --border: #e1e8e6;
+    --input: #d3dedb;
+    --ring: #0f766e;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
+    --radius: 0.75rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
     --sidebar-primary: oklch(0.205 0 0);
@@ -127,4 +127,38 @@
   html {
     @apply font-sans;
     }
+  body {
+    background-image: linear-gradient(180deg, #dcebe7 0, var(--background) 22rem);
+    background-repeat: no-repeat;
+    font-feature-settings: 'ss01';
+    }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    }
+  table,
+  dl,
+  .money {
+    font-variant-numeric: tabular-nums;
+    }
+  button:not(:disabled),
+  summary,
+  input[type='radio'],
+  input[type='checkbox'] {
+    cursor: pointer;
+    }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .enter {
+    animation: enter 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
 }

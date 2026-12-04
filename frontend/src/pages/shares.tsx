@@ -1,16 +1,9 @@
+import { SlidersHorizontal } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { useState } from 'react'
 import { ErrorMessage, Field } from '@/components/field'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { Input } from '@/components/ui/input'
 import { api, type Owner, type Shares, type SplitMethod } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
@@ -91,6 +84,8 @@ function PercentForm({
   )
 }
 
+const personColors = ['#0f766e', '#f47230', '#257de0', '#ee7fac', '#f2a600']
+
 export function SharesCard({
   shares,
   owners,
@@ -101,9 +96,12 @@ export function SharesCard({
   onChanged: () => void
 }) {
   const [selected, setSelected] = useState(shares.method)
+  const [editing, setEditing] = useState(false)
   const { error, busy, run } = useSubmit()
   // sem percentuais gravados não há o que mostrar na personalizada
   const method = selected === 'custom' && !shares.custom_defined ? shares.method : selected
+  const color = (id: number) =>
+    personColors[Math.max(owners.findIndex((o) => o.id === id), 0) % personColors.length]
 
   function save(value: SplitMethod, percents?: () => { owner_id: number; basis_points: number }[]) {
     run(async () => {
@@ -119,37 +117,52 @@ export function SharesCard({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Carteira conjunta: parte de cada um</CardTitle>
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <CardTitle>Carteira conjunta: parte de cada um</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Total {formatMoney(shares.total_cents)}: {formatMoney(shares.invested_cents)} investidos
+            e {formatMoney(shares.cash_cents)} em saldo.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          aria-expanded={editing}
+          onClick={() => setEditing(!editing)}
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          Divisão: {methods[method].name}
+        </Button>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <p className="text-sm">
-          Total {formatMoney(shares.total_cents)}: {formatMoney(shares.invested_cents)} investidos e{' '}
-          {formatMoney(shares.cash_cents)} em saldo.
-        </p>
-        <fieldset className="flex flex-wrap gap-4">
-          <legend className="mb-1 text-sm font-medium">Método de divisão</legend>
-          {(Object.keys(methods) as SplitMethod[]).map((key) => (
-            <label key={key} className="flex min-h-8 items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name="metodo"
-                checked={selected === key}
-                onChange={() => choose(key)}
-                className="accent-primary"
+      <CardContent className="flex flex-col gap-4">
+        {editing && (
+          <div className="flex flex-col gap-3 rounded-xl bg-muted p-4">
+            <fieldset className="flex flex-wrap gap-4">
+              <legend className="mb-2 text-sm font-medium">Método de divisão</legend>
+              {(Object.keys(methods) as SplitMethod[]).map((key) => (
+                <label key={key} className="flex min-h-8 items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="metodo"
+                    checked={selected === key}
+                    onChange={() => choose(key)}
+                    className="accent-primary"
+                  />
+                  {methods[key].name}
+                </label>
+              ))}
+            </fieldset>
+            <p className="text-sm text-muted-foreground">{methods[selected].help}</p>
+            {selected === 'custom' && (
+              <PercentForm
+                shares={shares}
+                owners={owners}
+                busy={busy}
+                onSave={(percents) => save('custom', percents)}
               />
-              {methods[key].name}
-            </label>
-          ))}
-        </fieldset>
-        <p className="text-sm text-muted-foreground">{methods[selected].help}</p>
-        {selected === 'custom' && (
-          <PercentForm
-            shares={shares}
-            owners={owners}
-            busy={busy}
-            onSave={(percents) => save('custom', percents)}
-          />
+            )}
+          </div>
         )}
         <ErrorMessage>{error}</ErrorMessage>
         {method === 'quotas' && shares.estimated_movements > 0 && (
@@ -157,37 +170,51 @@ export function SharesCard({
             Estimado: {shares.estimated_movements} movimento(s) sem o valor da carteira.
           </p>
         )}
-        <Table aria-label="Parte de cada pessoa">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Pessoa</TableHead>
-              <TableHead className="text-right">Colocou</TableHead>
-              <TableHead className="text-right">Parte</TableHead>
-              <TableHead className="text-right">Vale hoje</TableHead>
-              <TableHead className="text-right">
-                {method === 'custom' ? 'Diferença do que colocou' : 'Resultado'}
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shares.people.map((p) => {
-              const result = p[method].value_cents - p.contributed_cents
-              return (
-                <TableRow key={p.owner_id}>
-                  <TableHead scope="row">{p.owner_name}</TableHead>
-                  <TableCell className="text-right">{formatMoney(p.contributed_cents)}</TableCell>
-                  <TableCell className="text-right">{formatPercent(p[method].share)}</TableCell>
-                  <TableCell className="text-right font-semibold">
-                    {formatMoney(p[method].value_cents)}
-                  </TableCell>
-                  <TableCell className={`text-right ${resultColor(result)}`}>
-                    {formatSigned(result)}
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
+        <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden rounded-full">
+          {shares.people.map((p) => (
+            <div
+              key={p.owner_id}
+              className="transition-all"
+              style={{ flex: `${p[method].share} 1 0`, background: color(p.owner_id) }}
+            />
+          ))}
+        </div>
+        <ul aria-label="Parte de cada pessoa" className="flex flex-col divide-y">
+          {shares.people.map((p) => {
+            const result = p[method].value_cents - p.contributed_cents
+            return (
+              <li key={p.owner_id} className="flex items-center gap-3 py-3">
+                <span
+                  aria-hidden="true"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+                  style={{ background: color(p.owner_id) }}
+                >
+                  {p.owner_name.slice(0, 1)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">
+                    {p.owner_name}{' '}
+                    <span className="font-normal text-muted-foreground">
+                      {formatPercent(p[method].share)}
+                    </span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Colocou {formatMoney(p.contributed_cents)}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="money text-base font-semibold">{formatMoney(p[method].value_cents)}</p>
+                  <p className={`money text-xs ${resultColor(result)}`}>
+                    {formatSigned(result)}{' '}
+                    <span className="hidden sm:inline">
+                      {method === 'custom' ? 'sobre o que colocou' : 'de resultado'}
+                    </span>
+                  </p>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       </CardContent>
     </Card>
   )

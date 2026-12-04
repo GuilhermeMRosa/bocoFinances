@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { ErrorMessage, Field } from '@/components/field'
 import { Button } from '@/components/ui/button'
@@ -5,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api, type FixedIncome, type Owner } from '@/lib/api'
 import { useSubmit } from '@/lib/hooks'
-import { centsToInput, formatMoney, today } from '@/lib/money'
+import { centsToInput, formatMoney, formatSigned, resultColor, today } from '@/lib/money'
 import { OwnerSelect, readMoney } from '@/pages/shared'
 
 function Item({ item, onChanged }: { item: FixedIncome; onChanged: () => void }) {
@@ -30,10 +31,16 @@ function Item({ item, onChanged }: { item: FixedIncome; onChanged: () => void })
   }
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 py-2">
-      <span>
-        {item.name} · {item.owner_name} · aplicado {formatMoney(item.invested_cents)}
-      </span>
+    <li className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <div className="min-w-40 flex-1">
+        <p className="font-semibold">{item.name}</p>
+        <p className="text-xs text-muted-foreground">
+          {item.owner_name} · aplicado {formatMoney(item.invested_cents)} ·{' '}
+          <span className={resultColor(item.value_cents - item.invested_cents)}>
+            {formatSigned(item.value_cents - item.invested_cents)}
+          </span>
+        </p>
+      </div>
       <form onSubmit={submit} className="flex items-center gap-1">
         <Input
           key={item.value_cents}
@@ -46,8 +53,15 @@ function Item({ item, onChanged }: { item: FixedIncome; onChanged: () => void })
         <Button type="submit" variant="outline" disabled={busy}>
           Salvar
         </Button>
-        <Button type="button" variant="ghost" onClick={remove}>
-          Excluir
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-lg"
+          aria-label={`Excluir ${item.name}`}
+          title="Excluir"
+          onClick={remove}
+        >
+          <Trash2 aria-hidden="true" />
         </Button>
       </form>
       <ErrorMessage>{error}</ErrorMessage>
@@ -83,7 +97,7 @@ export function FixedIncomeCard(props: {
   return (
     <Card>
       <CardHeader>
-        <CardTitle id="titulo-renda-fixa">Renda fixa (valor informado à mão)</CardTitle>
+        <CardTitle id="titulo-renda-fixa">Renda fixa</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <ul className="flex flex-col divide-y text-sm">
@@ -91,11 +105,13 @@ export function FixedIncomeCard(props: {
             <Item key={item.id} item={item} onChanged={props.onChanged} />
           ))}
         </ul>
-        <form
-          onSubmit={submit}
-          aria-labelledby="titulo-renda-fixa"
-          className="grid items-end gap-4 sm:grid-cols-5"
-        >
+        <details className="text-sm">
+          <summary className="py-1 font-medium text-primary">Nova aplicação</summary>
+          <form
+            onSubmit={submit}
+            aria-labelledby="titulo-renda-fixa"
+            className="mt-3 grid items-end gap-4 sm:grid-cols-2"
+          >
           <Field id="fixed-name" label="Nome">
             <Input id="fixed-name" name="name" required maxLength={60} className="bg-card" />
           </Field>
@@ -122,7 +138,8 @@ export function FixedIncomeCard(props: {
           <Button type="submit" disabled={busy}>
             Adicionar
           </Button>
-        </form>
+          </form>
+        </details>
         <ErrorMessage>{error}</ErrorMessage>
       </CardContent>
     </Card>

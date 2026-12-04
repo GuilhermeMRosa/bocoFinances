@@ -80,13 +80,13 @@ export function DistributePage() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <ErrorMessage>{summary.error}</ErrorMessage>
-        <dl className="flex flex-wrap gap-8">
+        <dl className="grid gap-3 sm:grid-cols-3">
           {[
             ['Saldo disponível', balance],
             ['Distribuído agora', used],
             ['Resta', left],
           ].map(([label, value]) => (
-            <div key={label}>
+            <div key={label} className="rounded-xl bg-muted px-4 py-3">
               <dt className="text-sm text-muted-foreground">{label}</dt>
               <dd className={`text-2xl font-bold ${Number(value) < 0 ? 'text-destructive' : ''}`}>
                 {formatMoney(Number(value))}
@@ -106,7 +106,10 @@ export function DistributePage() {
             ))}
           </datalist>
           {rows.map((row, index) => (
-            <fieldset key={row.key} className="grid items-end gap-3 sm:grid-cols-6">
+            <fieldset
+              key={row.key}
+              className="grid items-end gap-3 rounded-xl border p-4 sm:grid-cols-[1fr_1.4fr_0.8fr_0.8fr_1.2fr_auto]"
+            >
               <legend className="sr-only">Compra {index + 1}</legend>
               <Field id={`ticker-${row.key}`} label="Ticker">
                 <Input
@@ -158,7 +161,7 @@ export function DistributePage() {
                   className="bg-card"
                 />
               </Field>
-              <p className="py-1 text-sm">
+              <p className="money flex h-9 items-center text-sm">
                 {formatMoney(rowTotal(row))}
                 {balance > 0 && ` · ${formatPercent(rowTotal(row) / balance)} do saldo`}
               </p>

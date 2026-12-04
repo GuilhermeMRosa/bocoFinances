@@ -1,4 +1,6 @@
+import { Download } from 'lucide-react'
 import { ErrorMessage } from '@/components/field'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Table,
@@ -32,7 +34,7 @@ function Bars({ caption, rows }: { caption: string; rows: [string, number][] }) 
             <TableCell>
               <div
                 aria-hidden="true"
-                className="h-2.5 rounded-full bg-primary"
+                className="h-3 rounded-r-full bg-[linear-gradient(90deg,#0b3b37,#0f766e)]"
                 style={{ width: `${Math.max((value / top) * 100, 0)}%` }}
               />
             </TableCell>
@@ -197,11 +199,12 @@ export function ReportsPage({ query }: { query: string }) {
       <Dividends query={query} />
       <Comparison query={query} />
       <Sales query={query} />
-      <p className="text-sm">
-        <a className="underline" href="/api/export" download>
+      <Button asChild variant="outline" className="self-start">
+        <a href="/api/export" download>
+          <Download aria-hidden="true" />
           Baixar cópia dos dados (CSV)
         </a>
-      </p>
+      </Button>
     </div>
   )
 }

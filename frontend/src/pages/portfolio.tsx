@@ -1,3 +1,4 @@
+import { Pencil } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { useState } from 'react'
 import { ErrorMessage } from '@/components/field'
@@ -7,7 +8,6 @@ import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
-  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -15,7 +15,6 @@ import {
 } from '@/components/ui/table'
 import {
   api,
-  type AssetClass,
   classNames,
   type FixedIncome,
   type Owner,
@@ -23,6 +22,7 @@ import {
   type Shares,
   type Summary,
 } from '@/lib/api'
+import { classColors, type Slice, sliceNames } from '@/lib/classes'
 import { useLoad, useSubmit } from '@/lib/hooks'
 import {
   centsToInput,
@@ -39,26 +39,75 @@ import { FixedIncomeCard } from '@/pages/fixed-income'
 import { RefreshQuotes } from '@/pages/refresh-quotes'
 import { SharesCard } from '@/pages/shares'
 
-const sliceNames: Record<AssetClass | 'fixed', string> = { ...classNames, fixed: 'Renda fixa' }
-
-const classColors: Record<AssetClass | 'fixed', string> = {
-  fixed: '#8b5cf6',
-  fii: '#0f766e',
-  stock: '#e0a93b',
-  etf: '#4f6bbd',
-  bdr: '#6b7280',
-  crypto: '#d9480f',
+function Figure(props: { label: string; value: string; detail: string; tone?: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h3 className="text-sm text-white/70">{props.label}</h3>
+      <p className={`money text-2xl font-semibold tracking-tight ${props.tone ?? ''}`}>
+        {props.value}
+      </p>
+      <p className="text-xs leading-relaxed text-white/65">{props.detail}</p>
+    </div>
+  )
 }
 
-function Stat(props: { label: string; value: string; detail: string; color?: string }) {
+// no fundo escuro o verde e o vermelho precisam ser claros
+const tone = (cents: number) => (cents > 0 ? 'text-[#7ee2b8]' : cents < 0 ? 'text-[#ffb4a8]' : '')
+
+function Overview({ data }: { data: Summary }) {
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-1">
-        <h3 className="text-sm text-muted-foreground">{props.label}</h3>
-        <p className={`text-2xl font-bold ${props.color ?? ''}`}>{props.value}</p>
-        <p className="text-sm text-muted-foreground">{props.detail}</p>
-      </CardContent>
-    </Card>
+    <section
+      aria-label="Resumo da carteira"
+      className="grid gap-8 rounded-3xl bg-[linear-gradient(135deg,#0b3b37,#0f766e)] p-6 text-white shadow-[0_20px_40px_-20px_rgb(15_118_110/0.55)] sm:p-8 lg:grid-cols-[1.1fr_2fr]"
+    >
+      <div className="flex flex-col justify-center gap-2">
+        <h3 className="text-sm text-white/70">Valor da carteira</h3>
+        <p className="money text-4xl font-bold tracking-tight sm:text-5xl">
+          {formatMoney(data.value_cents)}
+        </p>
+        <p className="text-sm text-white/70">
+          {data.missing_quotes
+            ? `Sem cotação: ${data.missing_quotes}, contado pelo custo`
+            : `Custo: ${formatMoney(data.cost_cents)}`}
+        </p>
+      </div>
+      <div className="grid content-center gap-6 border-white/15 sm:grid-cols-3 lg:border-l lg:pl-8">
+        <Figure
+          label="Resultado em aberto"
+          value={formatSigned(data.unrealized_cents)}
+          tone={tone(data.unrealized_cents)}
+          detail={
+            data.quoted_cost_cents
+              ? `${formatPercent(data.unrealized_cents / data.quoted_cost_cents)} sobre o custo cotado`
+              : 'Nenhuma cotação informada'
+          }
+        />
+        <Figure
+          label="Resultado realizado"
+          value={formatSigned(data.realized_cents)}
+          tone={tone(data.realized_cents)}
+          detail={`Fica na carteira. Proventos: ${formatMoney(data.dividends_cents)}`}
+        />
+        <Figure
+          label="Aportado"
+          value={formatMoney(data.contributed_cents)}
+          detail={
+            `Saldo: ${formatMoney(data.cash_cents)}` +
+            (data.unsettled_sales_cents
+              ? `, com ${formatMoney(data.unsettled_sales_cents)} de venda a receber`
+              : '')
+          }
+        />
+        {data.contributions.length > 1 && (
+          <p className="border-t border-white/15 pt-4 text-sm text-white/75 sm:col-span-3">
+            Aportes por pessoa:{' '}
+            {data.contributions
+              .map((c) => `${c.owner_name} ${formatMoney(c.contributed_cents)}`)
+              .join(' · ')}
+          </p>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -66,6 +115,7 @@ function QuoteForm({ position, onSaved }: { position: Position; onSaved: () => v
   const [text, setText] = useState(
     position.quote_cents === null ? '' : centsToInput(position.quote_cents),
   )
+  const [open, setOpen] = useState(position.quote_needs_review)
   const { error, busy, run, clear } = useSubmit()
 
   function submit(event: FormEvent) {
@@ -78,30 +128,53 @@ function QuoteForm({ position, onSaved }: { position: Position; onSaved: () => v
     })
   }
 
+  const when = position.quote_at
+    ? `${formatDate(position.quote_at)} ${position.quote_at.slice(11, 16)} · ${position.quote_source}`
+    : ''
+
+  if (!open) {
+    return (
+      <div className="flex flex-col items-end">
+        <Button
+          type="button"
+          variant="ghost"
+          aria-label={`Editar cotação de ${position.ticker}`}
+          onClick={() => setOpen(true)}
+          className="money gap-2"
+        >
+          {position.quote_cents === null ? (
+            <span className="text-primary">Informar</span>
+          ) : (
+            formatMoney(position.quote_cents)
+          )}
+          <Pencil aria-hidden="true" className="size-3.5 text-muted-foreground" />
+        </Button>
+        {when && <span className="pr-3.5 text-xs text-muted-foreground">{when}</span>}
+      </div>
+    )
+  }
+
   return (
     <form onSubmit={submit} className="flex flex-col items-end gap-1">
       <div className="flex justify-end gap-1">
         <Input
+          autoFocus={!position.quote_needs_review}
           aria-label={`Cotação de ${position.ticker}`}
           aria-invalid={error ? true : undefined}
           inputMode="decimal"
+          placeholder="0,00"
           className="w-24 bg-card text-right"
           value={text}
           onChange={(event) => {
             setText(event.target.value)
             clear()
           }}
+          onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}
         />
-        <Button type="submit" variant="outline" disabled={busy}>
+        <Button type="submit" disabled={busy}>
           Salvar
         </Button>
       </div>
-      {position.quote_at && (
-        <span className="max-w-48 truncate text-xs text-muted-foreground">
-          {formatDate(position.quote_at)} {position.quote_at.slice(11, 16)} ·{' '}
-          {position.quote_source}
-        </span>
-      )}
       {position.quote_needs_review && (
         <span className="text-xs font-medium text-destructive">
           Variação grande: confira e clique em Salvar
@@ -113,28 +186,69 @@ function QuoteForm({ position, onSaved }: { position: Position; onSaved: () => v
 }
 
 function Distribution({ summary }: { summary: Summary }) {
+  const [active, setActive] = useState<Slice | null>(null)
+  const slices = summary.distribution
+  const shown = slices.find((d) => d.asset_class === active)
+  const gap = slices.length > 1 ? 0.8 : 0
+  const parts = slices.map((d, index) => ({
+    ...d,
+    size: (d.value_cents / summary.value_cents) * 100,
+    start:
+      (slices.slice(0, index).reduce((total, s) => total + s.value_cents, 0) /
+        summary.value_cents) *
+      100,
+  }))
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Distribuição por classe</CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <div aria-hidden="true" className="flex h-3.5 gap-0.5 overflow-hidden rounded-full">
-          {summary.distribution.map((d) => (
-            <div
-              key={d.asset_class}
-              style={{ flex: `${d.value_cents} 1 0`, background: classColors[d.asset_class] }}
-            />
-          ))}
+      <CardContent className="flex flex-1 flex-wrap items-center justify-center gap-6">
+        <div className="relative size-44 shrink-0">
+          <svg viewBox="0 0 42 42" aria-hidden="true" className="size-full -rotate-90">
+            {parts.map((d) => (
+              <circle
+                key={d.asset_class}
+                cx="21"
+                cy="21"
+                r="15.915"
+                fill="none"
+                stroke={classColors[d.asset_class]}
+                strokeWidth={active === d.asset_class ? 7 : 5.5}
+                strokeDasharray={`${Math.max(d.size - gap, 0.1)} ${100 - Math.max(d.size - gap, 0.1)}`}
+                strokeDashoffset={-d.start}
+                opacity={active && active !== d.asset_class ? 0.35 : 1}
+                className="transition-all"
+                onMouseEnter={() => setActive(d.asset_class)}
+                onMouseLeave={() => setActive(null)}
+              />
+            ))}
+          </svg>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span className="max-w-24 text-xs text-muted-foreground">
+              {shown ? sliceNames[shown.asset_class] : 'Total'}
+            </span>
+            <span className="money text-base font-semibold">
+              {formatMoney(shown ? shown.value_cents : summary.value_cents)}
+            </span>
+          </div>
         </div>
-        <ul className="flex flex-wrap gap-6 text-sm">
-          {summary.distribution.map((d) => (
-            <li key={d.asset_class} className="flex items-center gap-2">
+        <ul className="flex min-w-48 flex-1 flex-col text-sm">
+          {parts.map((d) => (
+            <li
+              key={d.asset_class}
+              onMouseEnter={() => setActive(d.asset_class)}
+              onMouseLeave={() => setActive(null)}
+              className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-muted"
+            >
               <span
-                className="size-2.5 rounded-sm"
+                aria-hidden="true"
+                className="size-3 rounded-full"
                 style={{ background: classColors[d.asset_class] }}
               />
-              {sliceNames[d.asset_class]} · {formatPercent(d.value_cents / summary.value_cents)}
+              <span className="flex-1">{sliceNames[d.asset_class]}</span>
+              <span className="money font-semibold">{formatPercent(d.size / 100)}</span>
             </li>
           ))}
         </ul>
@@ -158,10 +272,7 @@ function Positions(props: { positions: Position[]; total: number; onSaved: () =>
   }
 
   return (
-    <Table>
-      <TableCaption className="caption-top text-left font-medium text-foreground">
-        Posições
-      </TableCaption>
+    <Table aria-label="Posições">
       <TableHeader>
         <TableRow>
           <TableHead>Ativo</TableHead>
@@ -177,9 +288,22 @@ function Positions(props: { positions: Position[]; total: number; onSaved: () =>
         {positions.map((p) => (
           <TableRow key={p.asset_id}>
             <TableHead scope="row">
-              <div className="font-semibold">{p.ticker}</div>
-              <div className="text-xs font-normal text-muted-foreground">
-                {classNames[p.asset_class]}
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex size-9 items-center justify-center rounded-xl text-xs font-bold text-foreground"
+                  style={{
+                    background: `color-mix(in srgb, ${classColors[p.asset_class]} 20%, white)`,
+                  }}
+                >
+                  {p.ticker.slice(0, 2)}
+                </span>
+                <div>
+                  <div className="font-semibold text-foreground">{p.ticker}</div>
+                  <div className="text-xs font-normal text-muted-foreground">
+                    {classNames[p.asset_class]}
+                  </div>
+                </div>
               </div>
             </TableHead>
             <TableCell className="text-right">
@@ -190,7 +314,11 @@ function Positions(props: { positions: Position[]; total: number; onSaved: () =>
               <QuoteForm key={p.quote_at} position={p} onSaved={onSaved} />
             </TableCell>
             <TableCell className="text-right font-semibold">
-              {p.value_cents === null ? 'sem cotação' : formatMoney(p.value_cents)}
+              {p.value_cents === null ? (
+                <span className="text-xs font-normal text-muted-foreground">sem cotação</span>
+              ) : (
+                formatMoney(p.value_cents)
+              )}
             </TableCell>
             <TableCell className="text-right">
               {formatPercent((p.value_cents ?? p.cost_cents) / total)}
@@ -228,66 +356,31 @@ export function PortfolioPage({ query, owners }: { query: string; owners: Owner[
 
   if (!data) return <ErrorMessage>{summary.error}</ErrorMessage>
 
-  const valueDetail = data.missing_quotes
-    ? `Sem cotação: ${data.missing_quotes}, contado pelo custo`
-    : `Custo: ${formatMoney(data.cost_cents)}`
+  const joint = (query === '' || query === '?owner=0') && !!shares.data?.people.length
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <ErrorMessage>{summary.error || positions.error || shares.error || fixed.error}</ErrorMessage>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
-          label="Valor da carteira"
-          value={formatMoney(data.value_cents)}
-          detail={valueDetail}
-        />
-        <Stat
-          label="Resultado em aberto"
-          value={formatSigned(data.unrealized_cents)}
-          color={resultColor(data.unrealized_cents)}
-          detail={
-            data.quoted_cost_cents
-              ? `${formatPercent(data.unrealized_cents / data.quoted_cost_cents)} sobre o custo cotado`
-              : 'Nenhuma cotação informada'
-          }
-        />
-        <Stat
-          label="Resultado realizado"
-          value={formatSigned(data.realized_cents)}
-          color={resultColor(data.realized_cents)}
-          detail={`Fica na carteira, não é retirada. Proventos: ${formatMoney(data.dividends_cents)}`}
-        />
-        <Stat
-          label="Aportado"
-          value={formatMoney(data.contributed_cents)}
-          detail={
-            `Saldo: ${formatMoney(data.cash_cents)}` +
-            (data.unsettled_sales_cents
-              ? `, com ${formatMoney(data.unsettled_sales_cents)} de venda a receber`
-              : '')
-          }
-        />
+      <Overview data={data} />
+      <div className="grid gap-5 lg:grid-cols-2">
+        {data.distribution.length > 0 && <Distribution summary={data} />}
+        {joint && shares.data && (
+          <SharesCard shares={shares.data} owners={owners} onChanged={shares.reload} />
+        )}
       </div>
-      {data.contributions.length > 1 && (
-        <p className="text-sm text-muted-foreground">
-          Aportes por pessoa:{' '}
-          {data.contributions
-            .map((c) => `${c.owner_name} ${formatMoney(c.contributed_cents)}`)
-            .join(' · ')}
-        </p>
-      )}
-      {(query === '' || query === '?owner=0') && !!shares.data?.people.length && (
-        <SharesCard shares={shares.data} owners={owners} onChanged={shares.reload} />
-      )}
-      <CashStatementCard query={query} version={data.cash_cents} />
-      {data.distribution.length > 0 && <Distribution summary={data} />}
       <Card>
-        <CardContent className="flex flex-col gap-3">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+          <CardTitle>Posições</CardTitle>
           {positions.data.length > 0 && <RefreshQuotes onDone={reload} />}
+        </CardHeader>
+        <CardContent>
           <Positions positions={positions.data} total={data.value_cents} onSaved={reload} />
         </CardContent>
       </Card>
-      <FixedIncomeCard items={fixed.data} owners={owners} onChanged={reload} />
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <FixedIncomeCard items={fixed.data} owners={owners} onChanged={reload} />
+        <CashStatementCard query={query} version={data.cash_cents} />
+      </div>
     </div>
   )
 }

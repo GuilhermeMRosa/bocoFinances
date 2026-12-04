@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { ErrorMessage } from '@/components/field'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,7 @@ export function RefreshQuotes({ onDone }: { onDone: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <Button type="button" variant="outline" onClick={refresh} disabled={busy}>
+        <RefreshCw aria-hidden="true" className={busy ? 'motion-safe:animate-spin' : ''} />
         {busy ? 'Atualizando...' : 'Atualizar cotações'}
       </Button>
       <p role="status" className="text-sm text-muted-foreground">
